@@ -15,7 +15,7 @@ import {
   type PlacementConflict,
   type PositionRef,
 } from '../../domain/swap';
-import { getCrew, getSlot, getVehicle } from '../../domain/vehicles';
+import { getCrew, getSlot, getVehicle, minimumCrew } from '../../domain/vehicles';
 import { classNames } from '../../lib/classNames';
 import { selectParticipants } from '../../state/draw';
 import styles from '../ResultScreen.module.css';
@@ -91,6 +91,7 @@ export function VehicleResultView({ result }: { readonly result: VehicleResult }
           const vehicle = getVehicle(assignment.vehicleId);
           const crew = getCrew(vehicle, assignment.crewId);
           const free = assignment.seats.filter((seat) => seat.memberId === null).length;
+          const required = new Set(minimumCrew(vehicle).slots.map((slot) => slot.id));
           return (
             <section key={vehicle.id} className={styles.card} aria-label={vehicle.name}>
               <div className={styles.cardHeader}>
@@ -117,6 +118,11 @@ export function VehicleResultView({ result }: { readonly result: VehicleResult }
                         name={name}
                         qualifications={seat.memberId ? qualificationsOf(seat.memberId) : ''}
                         selected={isSelected(ref)}
+                        optional={
+                          seat.memberId === null &&
+                          !vehicle.fillWithRemaining &&
+                          !required.has(slot.id)
+                        }
                         accessibleLabel={`${vehicle.name}, ${slot.label}: ${name ?? 'nicht besetzt'}`}
                         onClick={() => tap(ref)}
                         badges={

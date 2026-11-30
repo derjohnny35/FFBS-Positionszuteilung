@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Badge } from '../../components/Controls';
+import { classNames } from '../../lib/classNames';
 import styles from '../ResultScreen.module.css';
 
 export interface SeatButtonProps {
@@ -8,6 +9,8 @@ export interface SeatButtonProps {
   readonly name: string | null;
   readonly qualifications: string;
   readonly selected: boolean;
+  /** Leerer Zusatzplatz außerhalb der Mindestbesetzung: wird ausgegraut. */
+  readonly optional?: boolean;
   readonly badges: ReactNode;
   readonly accessibleLabel: string;
   readonly onClick: () => void;
@@ -19,6 +22,7 @@ export function SeatButton({
   name,
   qualifications,
   selected,
+  optional = false,
   badges,
   accessibleLabel,
   onClick,
@@ -26,7 +30,8 @@ export function SeatButton({
   return (
     <button
       type="button"
-      className={styles.seat}
+      className={classNames(styles.seat, optional && styles.seatOptional)}
+      data-optional={optional || undefined}
       aria-pressed={selected}
       aria-label={accessibleLabel}
       onClick={onClick}

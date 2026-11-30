@@ -142,6 +142,28 @@ describe('App', () => {
     ).toBeInTheDocument();
   });
 
+  it('zeigt alle Plätze der gewählten Gruppe und graut leere Zusatzplätze aus', async () => {
+    const { user } = renderApp(staffel);
+    for (const member of staffel)
+      await user.click(screen.getByRole('button', { name: member.name }));
+    await user.click(screen.getByRole('button', { name: /Weiter: Übung einrichten/ }));
+    await user.click(screen.getByRole('switch', { name: 'LF 10 besetzen' }));
+    await user.click(screen.getByRole('button', { name: 'Einteilung auslosen' }));
+
+    // 6 Personen für eine Gruppe 1/8: Die Staffel ist voll, Melder und Schlauchtrupp bleiben frei.
+    const hlf = screen.getByRole('region', { name: 'HLF 20' });
+    expect(within(hlf).getAllByRole('button')).toHaveLength(9);
+    expect(within(hlf).getByText('Gruppe 1/8 · 3 frei')).toBeInTheDocument();
+    for (const label of ['Melder', 'Schlauchtrupp-Führer', 'Schlauchtrupp-Mann']) {
+      expect(
+        within(hlf).getByRole('button', { name: `HLF 20, ${label}: nicht besetzt` }),
+      ).toHaveAttribute('data-optional', 'true');
+    }
+    expect(
+      within(hlf).getByRole('button', { name: 'HLF 20, Gruppenführer: Anna' }),
+    ).not.toHaveAttribute('data-optional');
+  });
+
   it('teilt im Gruppen-Modus gleich große Gruppen ein', async () => {
     const { user } = renderApp(staffel);
     for (const member of staffel)
