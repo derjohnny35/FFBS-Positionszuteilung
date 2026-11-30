@@ -2,6 +2,7 @@ import { Fragment, type ReactNode } from 'react';
 import { Icon } from '../components/Icon';
 import { classNames } from '../lib/classNames';
 import type { Step } from '../state/appState';
+import { APP_VERSION } from '../version';
 import styles from './Layout.module.css';
 
 const STEPS: readonly { readonly step: Step; readonly label: string }[] = [
@@ -66,7 +67,9 @@ export function AppHeader({
           </span>
         )}
         <span className={styles.brandText}>
-          <span className={styles.appName}>{title}</span>
+          <span className={styles.appName}>
+            {title} <span className={styles.version}>v{APP_VERSION}</span>
+          </span>
           <span className={styles.subtitle}>{subtitle}</span>
         </span>
       </div>

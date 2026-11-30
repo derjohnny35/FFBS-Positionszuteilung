@@ -48,6 +48,13 @@
   font-weight: 700;
 }
 
+.version {
+  margin-left: 4px;
+  font-size: 11px;
+  font-weight: 400;
+  color: #8a94a6;
+}
+
 .subtitle {
   font-size: 12px;
   color: var(--color-nav-ink-muted);
