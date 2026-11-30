@@ -1,0 +1,190 @@
+import { DEFAULT_MATRIX, type EmergencyRules, type RequirementMatrix } from './positions';
+import { getCrew, getVehicle, largestCrew, VEHICLES } from './vehicles';
+
+export type ExerciseMode = 'vehicles' | 'groups';
+
+/** Auswahl eines Fahrzeugs für die Übung. Die Reihenfolge der Liste ist die Priorität. */
+export interface VehicleSelection {
+  readonly vehicleId: string;
+  readonly active: boolean;
+  /** Gewünschte (größte) Besetzung. Bei Personalmangel wird bis zur Mindestbesetzung verkleinert. */
+  readonly crewId: string;
+}
+
+/** Vom Übungsleiter vor der Losung fest gesetzte Person. */
+export interface PreAssignment {
+  readonly memberId: string;
+  readonly vehicleId: string;
+  readonly slotId: string;
+}
+
+export interface ExerciseConfig {
+  readonly mode: ExerciseMode;
+  readonly vehicles: readonly VehicleSelection[];
+  readonly matrix: RequirementMatrix;
+  readonly emergency: EmergencyRules;
+  readonly preAssignments: readonly PreAssignment[];
+  /** Anzahl Gruppen im Gruppen-Modus (2–4). */
+  readonly groupCount: number;
+}
+
+export const MIN_GROUPS = 2;
+export const MAX_GROUPS = 4;
+
+export interface ExerciseTemplate {
+  readonly id: string;
+  readonly label: string;
+  /** Fahrzeugreihenfolge (Priorität). */
+  readonly order: readonly string[];
+}
+
+export const TEMPLATES: readonly ExerciseTemplate[] = [
+  { id: 'brand', label: 'Brandeinsatz', order: ['HLF20', 'LF10', 'GWT', 'MTW'] },
+  { id: 'th', label: 'Technische Hilfe', order: ['HLF20', 'GWT', 'LF10', 'MTW'] },
+];
+
+const DEFAULT_ACTIVE = new Set(['HLF20', 'LF10']);
+
+export function defaultExerciseConfig(): ExerciseConfig {
+  return {
+    mode: 'vehicles',
+    vehicles: VEHICLES.map((vehicle) => ({
+      vehicleId: vehicle.id,
+      active: DEFAULT_ACTIVE.has(vehicle.id),
+      crewId: largestCrew(vehicle).id,
+    })),
+    matrix: DEFAULT_MATRIX,
+    emergency: { truppmannOnTf: true, nonAgtOnAgt: false },
+    preAssignments: [],
+    groupCount: 3,
+  };
+}
+
+/** Ordnet die Fahrzeuge nach der Vorlage. Fahrzeuge, die die Vorlage nicht kennt, kommen ans Ende. */
+export function applyTemplate(config: ExerciseConfig, templateId: string): ExerciseConfig {
+  const template = TEMPLATES.find((candidate) => candidate.id === templateId);
+  if (!template) throw new Error(`Unbekannte Vorlage: ${templateId}`);
+  const rank = (vehicleId: string) => {
+    const index = template.order.indexOf(vehicleId);
+    return index === -1 ? Number.MAX_SAFE_INTEGER : index;
+  };
+  const vehicles = [...config.vehicles].sort((a, b) => rank(a.vehicleId) - rank(b.vehicleId));
+  return { ...config, vehicles };
+}
+
+/** Id der Vorlage, deren Reihenfolge der aktuellen entspricht, sonst `null`. */
+export function matchingTemplateId(config: ExerciseConfig): string | null {
+  const orderOf = (selections: readonly VehicleSelection[]) =>
+    selections.map((selection) => selection.vehicleId).join();
+  const current = orderOf(config.vehicles);
+  const template = TEMPLATES.find(
+    (candidate) => orderOf(applyTemplate(config, candidate.id).vehicles) === current,
+  );
+  return template?.id ?? null;
+}
+
+export function moveVehicle(
+  config: ExerciseConfig,
+  vehicleId: string,
+  offset: number,
+): ExerciseConfig {
+  const from = config.vehicles.findIndex((selection) => selection.vehicleId === vehicleId);
+  const to = from + offset;
+  if (from === -1 || to < 0 || to >= config.vehicles.length) return config;
+  const vehicles = [...config.vehicles];
+  const [moved] = vehicles.splice(from, 1);
+  vehicles.splice(to, 0, moved as VehicleSelection);
+  return { ...config, vehicles };
+}
+
+function updateVehicle(
+  config: ExerciseConfig,
+  vehicleId: string,
+  change: Partial<Omit<VehicleSelection, 'vehicleId'>>,
+): ExerciseConfig {
+  return {
+    ...config,
+    vehicles: config.vehicles.map((selection) =>
+      selection.vehicleId === vehicleId ? { ...selection, ...change } : selection,
+    ),
+  };
+}
+
+/** Aktiviert oder deaktiviert ein Fahrzeug. Vorab-Zuteilungen auf deaktivierte Fahrzeuge entfallen. */
+export function setVehicleActive(
+  config: ExerciseConfig,
+  vehicleId: string,
+  active: boolean,
+): ExerciseConfig {
+  const updated = updateVehicle(config, vehicleId, { active });
+  return active
+    ? updated
+    : {
+        ...updated,
+        preAssignments: updated.preAssignments.filter((pre) => pre.vehicleId !== vehicleId),
+      };
+}
+
+/** Setzt die gewünschte Besetzung. Vorab-Zuteilungen auf Positionen, die es darin nicht gibt, entfallen. */
+export function setVehicleCrew(
+  config: ExerciseConfig,
+  vehicleId: string,
+  crewId: string,
+): ExerciseConfig {
+  const crew = getCrew(getVehicle(vehicleId), crewId);
+  const updated = updateVehicle(config, vehicleId, { crewId });
+  return {
+    ...updated,
+    preAssignments: updated.preAssignments.filter(
+      (pre) => pre.vehicleId !== vehicleId || crew.slots.some((slot) => slot.id === pre.slotId),
+    ),
+  };
+}
+
+/** Setzt eine Person fest auf eine Position. Ersetzt frühere Zuteilungen dieser Person oder Position. */
+export function addPreAssignment(config: ExerciseConfig, pre: PreAssignment): ExerciseConfig {
+  const others = config.preAssignments.filter(
+    (existing) =>
+      existing.memberId !== pre.memberId &&
+      !(existing.vehicleId === pre.vehicleId && existing.slotId === pre.slotId),
+  );
+  return { ...config, preAssignments: [...others, pre] };
+}
+
+export function removePreAssignment(config: ExerciseConfig, memberId: string): ExerciseConfig {
+  return {
+    ...config,
+    preAssignments: config.preAssignments.filter((pre) => pre.memberId !== memberId),
+  };
+}
+
+/** Entfernt Vorab-Zuteilungen von Personen, die nicht (mehr) anwesend sind. */
+export function keepPreAssignmentsFor(
+  config: ExerciseConfig,
+  presentIds: ReadonlySet<string>,
+): ExerciseConfig {
+  const preAssignments = config.preAssignments.filter((pre) => presentIds.has(pre.memberId));
+  return preAssignments.length === config.preAssignments.length
+    ? config
+    : { ...config, preAssignments };
+}
+
+export function setGroupCount(config: ExerciseConfig, groupCount: number): ExerciseConfig {
+  if (!Number.isInteger(groupCount) || groupCount < MIN_GROUPS || groupCount > MAX_GROUPS) {
+    throw new Error(`Gruppenanzahl muss zwischen ${MIN_GROUPS} und ${MAX_GROUPS} liegen.`);
+  }
+  return { ...config, groupCount };
+}
+
+export function activeSelections(config: ExerciseConfig): VehicleSelection[] {
+  return config.vehicles.filter((selection) => selection.active);
+}
+
+/** Personalbedarf der gewählten Besetzungen (Fahrzeuge ohne Mindestbesetzung zählen nicht). */
+export function requiredPersonnel(config: ExerciseConfig): number {
+  return activeSelections(config).reduce((sum, selection) => {
+    const vehicle = getVehicle(selection.vehicleId);
+    if (vehicle.fillWithRemaining) return sum;
+    return sum + getCrew(vehicle, selection.crewId).slots.length;
+  }, 0);
+}

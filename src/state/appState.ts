@@ -1,0 +1,136 @@
+import { defaultExerciseConfig, type ExerciseConfig } from '../domain/exercise';
+import type { Member } from '../domain/members';
+import type { DisabledToday } from '../domain/participants';
+import { isQualification, type Qualification } from '../domain/qualifications';
+import type { AllocationResult } from '../domain/result';
+import { parseAllocationResult, parseMembers, repairExerciseConfig } from '../domain/serialization';
+import { expectNumber, expectRecord, isRecord } from '../lib/validation';
+
+export type Step = 'attendance' | 'exercise' | 'result';
+
+/** Daten der laufenden Übung. Werden mit „Neue Übung“ verworfen. */
+export interface Session {
+  readonly step: Step;
+  readonly presentIds: readonly string[];
+  readonly disabledToday: DisabledToday;
+  readonly config: ExerciseConfig;
+  readonly result: AllocationResult | null;
+  /** Übernommene Einteilung (bleibt bis zur nächsten Losung angezeigt). */
+  readonly resultConfirmed: boolean;
+}
+
+export interface BackupStatus {
+  readonly lastBackupAt: string | null;
+  /** Änderungen an den Stammdaten seit dem letzten Backup. */
+  readonly changesSinceBackup: number;
+}
+
+export interface AppState {
+  readonly members: readonly Member[];
+  readonly backup: BackupStatus;
+  readonly session: Session;
+}
+
+export const SCHEMA_VERSION = 1;
+
+export function createSession(config: ExerciseConfig = defaultExerciseConfig()): Session {
+  return {
+    step: 'attendance',
+    presentIds: [],
+    disabledToday: {},
+    config,
+    result: null,
+    resultConfirmed: false,
+  };
+}
+
+export function createInitialState(): AppState {
+  return {
+    members: [],
+    backup: { lastBackupAt: null, changesSinceBackup: 0 },
+    session: createSession(),
+  };
+}
+
+export function serializeState(state: AppState): string {
+  return JSON.stringify({ schemaVersion: SCHEMA_VERSION, ...state });
+}
+
+/** Ein beschädigtes Ergebnis wird verworfen; es lässt sich jederzeit neu losen. */
+function parseResultOrNull(value: unknown): AllocationResult | null {
+  if (value === null || value === undefined) return null;
+  try {
+    return parseAllocationResult(value);
+  } catch {
+    return null;
+  }
+}
+
+function repairSession(value: unknown, memberIds: ReadonlySet<string>): Session {
+  if (!isRecord(value)) return createSession();
+  const step: Step =
+    value.step === 'exercise' || value.step === 'result' ? value.step : 'attendance';
+  const presentIds = Array.isArray(value.presentIds)
+    ? [
+        ...new Set(
+          value.presentIds.filter(
+            (id): id is string => typeof id === 'string' && memberIds.has(id),
+          ),
+        ),
+      ]
+    : [];
+
+  const disabledToday: Record<string, Qualification[]> = {};
+  if (isRecord(value.disabledToday)) {
+    for (const [memberId, list] of Object.entries(value.disabledToday)) {
+      if (!memberIds.has(memberId) || !Array.isArray(list)) continue;
+      const qualifications = list.filter(
+        (entry): entry is Qualification => typeof entry === 'string' && isQualification(entry),
+      );
+      if (qualifications.length > 0) disabledToday[memberId] = qualifications;
+    }
+  }
+
+  const config = repairExerciseConfig(value.config);
+  const present = new Set(presentIds);
+  const cleanedConfig = {
+    ...config,
+    preAssignments: config.preAssignments.filter((pre) => present.has(pre.memberId)),
+  };
+
+  const result = parseResultOrNull(value.result);
+
+  return {
+    step: result === null && step === 'result' ? 'exercise' : step,
+    presentIds,
+    disabledToday,
+    config: cleanedConfig,
+    result,
+    resultConfirmed: result !== null && value.resultConfirmed === true,
+  };
+}
+
+/**
+ * Liest gespeicherte Daten. Die Stammdaten werden streng geprüft (Fehler → Ausnahme, damit
+ * nichts stillschweigend verloren geht); die Übungsdaten werden bei Bedarf repariert.
+ */
+export function parseState(json: string): AppState {
+  const record = expectRecord(JSON.parse(json) as unknown, 'Gespeicherte Daten');
+  const version = expectNumber(record.schemaVersion, 'schemaVersion');
+  if (version > SCHEMA_VERSION) {
+    throw new Error('Die gespeicherten Daten stammen aus einer neueren Version der App.');
+  }
+  const members = parseMembers(record.members);
+  const backup = isRecord(record.backup) ? record.backup : {};
+  return {
+    members,
+    backup: {
+      lastBackupAt: typeof backup.lastBackupAt === 'string' ? backup.lastBackupAt : null,
+      changesSinceBackup:
+        typeof backup.changesSinceBackup === 'number' && backup.changesSinceBackup >= 0
+          ? Math.floor(backup.changesSinceBackup)
+          : 0,
+    },
+    session: repairSession(record.session, new Set(members.map((member) => member.id))),
+  };
+}

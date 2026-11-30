@@ -1,0 +1,98 @@
+import { describe, expect, it } from 'vitest';
+import {
+  activeSelections,
+  addPreAssignment,
+  applyTemplate,
+  defaultExerciseConfig,
+  keepPreAssignmentsFor,
+  matchingTemplateId,
+  moveVehicle,
+  removePreAssignment,
+  requiredPersonnel,
+  setGroupCount,
+  setVehicleActive,
+  setVehicleCrew,
+} from './exercise';
+
+const order = (config: ReturnType<typeof defaultExerciseConfig>) =>
+  config.vehicles.map((selection) => selection.vehicleId);
+
+describe('Übungskonfiguration', () => {
+  it('Standard: HLF 20 und LF 10 aktiv, jeweils als Gruppe', () => {
+    const config = defaultExerciseConfig();
+    expect(activeSelections(config).map((s) => [s.vehicleId, s.crewId])).toEqual([
+      ['HLF20', 'gruppe'],
+      ['LF10', 'gruppe'],
+    ]);
+    expect(requiredPersonnel(config)).toBe(18);
+    expect(matchingTemplateId(config)).toBe('brand');
+  });
+
+  it('Vorlage „Technische Hilfe“ zieht den GW-T vor das LF 10', () => {
+    const config = applyTemplate(defaultExerciseConfig(), 'th');
+    expect(order(config)).toEqual(['HLF20', 'GWT', 'LF10', 'MTW']);
+    expect(matchingTemplateId(config)).toBe('th');
+  });
+
+  it('verschiebt Fahrzeuge in der Priorität und ignoriert ungültige Verschiebungen', () => {
+    const config = moveVehicle(defaultExerciseConfig(), 'LF10', -1);
+    expect(order(config)).toEqual(['LF10', 'HLF20', 'GWT', 'MTW']);
+    expect(matchingTemplateId(config)).toBeNull();
+    expect(moveVehicle(config, 'LF10', -1)).toBe(config);
+  });
+
+  it('MTW zählt nicht zum Personalbedarf', () => {
+    const config = setVehicleActive(defaultExerciseConfig(), 'MTW', true);
+    expect(requiredPersonnel(config)).toBe(18);
+  });
+
+  it('deaktivieren entfernt Vorab-Zuteilungen auf das Fahrzeug', () => {
+    let config = addPreAssignment(defaultExerciseConfig(), {
+      memberId: 'a',
+      vehicleId: 'LF10',
+      slotId: 'MA',
+    });
+    config = setVehicleActive(config, 'LF10', false);
+    expect(config.preAssignments).toEqual([]);
+  });
+
+  it('kleinere Besetzung entfernt Vorab-Zuteilungen auf weggefallene Positionen', () => {
+    let config = addPreAssignment(defaultExerciseConfig(), {
+      memberId: 'a',
+      vehicleId: 'HLF20',
+      slotId: 'ME',
+    });
+    config = addPreAssignment(config, { memberId: 'b', vehicleId: 'HLF20', slotId: 'MA' });
+    config = setVehicleCrew(config, 'HLF20', 'staffel');
+    expect(config.preAssignments.map((pre) => pre.memberId)).toEqual(['b']);
+  });
+
+  it('eine neue Vorab-Zuteilung ersetzt frühere derselben Person oder Position', () => {
+    let config = addPreAssignment(defaultExerciseConfig(), {
+      memberId: 'a',
+      vehicleId: 'HLF20',
+      slotId: 'MA',
+    });
+    config = addPreAssignment(config, { memberId: 'a', vehicleId: 'HLF20', slotId: 'GF' });
+    config = addPreAssignment(config, { memberId: 'b', vehicleId: 'HLF20', slotId: 'GF' });
+    expect(config.preAssignments).toEqual([{ memberId: 'b', vehicleId: 'HLF20', slotId: 'GF' }]);
+    expect(removePreAssignment(config, 'b').preAssignments).toEqual([]);
+  });
+
+  it('entfernt Vorab-Zuteilungen abwesender Personen', () => {
+    const config = addPreAssignment(defaultExerciseConfig(), {
+      memberId: 'a',
+      vehicleId: 'HLF20',
+      slotId: 'MA',
+    });
+    expect(keepPreAssignmentsFor(config, new Set(['a']))).toBe(config);
+    expect(keepPreAssignmentsFor(config, new Set()).preAssignments).toEqual([]);
+  });
+
+  it('prüft die Gruppenanzahl', () => {
+    expect(setGroupCount(defaultExerciseConfig(), 4).groupCount).toBe(4);
+    expect(() => setGroupCount(defaultExerciseConfig(), 1)).toThrow();
+    expect(() => setGroupCount(defaultExerciseConfig(), 5)).toThrow();
+    expect(() => setGroupCount(defaultExerciseConfig(), 2.5)).toThrow();
+  });
+});

@@ -1,0 +1,193 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import type * as RandomModule from '../domain/random';
+import { createMember, type Member } from '../domain/members';
+import { createInitialState, serializeState } from '../state/appState';
+import { createMemoryStore, STORAGE_KEY, loadState } from '../state/storage';
+import { App } from './App';
+import { AppStateProvider } from './AppStateProvider';
+
+// Reproduzierbare Losung in Tests.
+vi.mock('../domain/random', async (importOriginal) => {
+  const original = await importOriginal<typeof RandomModule>();
+  return { ...original, createSecureRandom: () => original.createSeededRandom(1) };
+});
+
+function renderApp(members: Member[] = []) {
+  const storage = createMemoryStore(
+    members.length > 0
+      ? { [STORAGE_KEY]: serializeState({ ...createInitialState(), members }) }
+      : {},
+  );
+  render(
+    <AppStateProvider storage={storage}>
+      <App />
+    </AppStateProvider>,
+  );
+  return { storage, user: userEvent.setup() };
+}
+
+const staffel = [
+  createMember('Anna', ['GF'], 'a'),
+  createMember('Ben', ['MA'], 'b'),
+  createMember('Carla', ['TF', 'AGT'], 'c'),
+  createMember('Dirk', ['AGT'], 'd'),
+  createMember('Eva', ['TF'], 'e'),
+  createMember('Finn', [], 'f'),
+];
+
+describe('App', () => {
+  it('führt ohne Mitglieder zu den Stammdaten und legt ein Mitglied an', async () => {
+    const { user, storage } = renderApp();
+    expect(screen.getByRole('heading', { name: 'Noch keine Mitglieder' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Stammdaten öffnen' }));
+    await user.click(screen.getByRole('button', { name: 'Mitglied' }));
+    const dialog = screen.getByRole('dialog', { name: 'Mitglied anlegen' });
+    await user.type(within(dialog).getByLabelText('Name'), '  Anna   Becker ');
+    await user.click(within(dialog).getByRole('checkbox', { name: 'AGT' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Speichern' }));
+
+    expect(screen.getByRole('button', { name: 'Anna Becker bearbeiten' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Anna Becker: Atemschutzgeräteträger' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    expect(loadState(storage).state.members).toEqual([
+      expect.objectContaining({ name: 'Anna Becker', qualifications: ['AGT'] }),
+    ]);
+    expect(screen.getByText(/1 Änderung/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Zurück zur Übung' }));
+    expect(screen.getByRole('heading', { name: 'Wer ist heute da?' })).toBeInTheDocument();
+  });
+
+  it('verhindert doppelte Namen', async () => {
+    const { user } = renderApp([createMember('Anna', [], 'a')]);
+    await user.click(screen.getByRole('button', { name: 'Stammdaten' }));
+    await user.click(screen.getByRole('button', { name: 'Mitglied' }));
+    await user.type(screen.getByLabelText('Name'), 'anna');
+    await user.click(screen.getByRole('button', { name: 'Speichern' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('gibt es bereits');
+  });
+
+  it('lost eine Staffel aus und zeigt die Einteilung', async () => {
+    const { user, storage } = renderApp(staffel);
+
+    for (const member of staffel) {
+      await user.click(screen.getByRole('button', { name: member.name }));
+    }
+    expect(screen.getByText('6').closest('section')).toHaveTextContent('von 6');
+    await user.click(screen.getByRole('button', { name: /Weiter: Übung einrichten/ }));
+
+    // Nur das HLF 20 als Staffel.
+    await user.click(screen.getByRole('switch', { name: 'LF 10 besetzen' }));
+    const hlfCrew = screen.getByRole('group', { name: 'Besetzung HLF 20' });
+    await user.click(within(hlfCrew).getByRole('button', { name: 'Staffel 1/5' }));
+    expect(screen.getByText(/Bedarf 6, anwesend 6/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Einteilung auslosen' }));
+    const hlf = screen.getByRole('region', { name: 'HLF 20' });
+    expect(
+      within(hlf).getByRole('button', { name: 'HLF 20, Staffelführer: Anna' }),
+    ).toBeInTheDocument();
+    expect(
+      within(hlf).getByRole('button', { name: 'HLF 20, Maschinist: Ben' }),
+    ).toBeInTheDocument();
+    expect(
+      within(hlf).getByRole('button', { name: 'HLF 20, Angriffstrupp-Führer: Carla' }),
+    ).toBeInTheDocument();
+    expect(
+      within(hlf).getByRole('button', { name: 'HLF 20, Angriffstrupp-Mann: Dirk' }),
+    ).toBeInTheDocument();
+    expect(
+      within(hlf).getByRole('button', { name: 'HLF 20, Wassertrupp-Führer: Eva' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Alle Anwesenden haben eine Position.')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Einteilung übernehmen' }));
+    expect(screen.getByText(/Einteilung übernommen/)).toBeInTheDocument();
+    expect(loadState(storage).state.session.resultConfirmed).toBe(true);
+  });
+
+  it('fragt beim Tausch auf eine Position ohne Qualifikation nach', async () => {
+    const { user } = renderApp(staffel);
+    for (const member of staffel)
+      await user.click(screen.getByRole('button', { name: member.name }));
+    await user.click(screen.getByRole('button', { name: /Weiter: Übung einrichten/ }));
+    await user.click(screen.getByRole('switch', { name: 'LF 10 besetzen' }));
+    await user.click(
+      within(screen.getByRole('group', { name: 'Besetzung HLF 20' })).getByRole('button', {
+        name: 'Staffel 1/5',
+      }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Einteilung auslosen' }));
+
+    await user.click(screen.getByRole('button', { name: 'HLF 20, Staffelführer: Anna' }));
+    await user.click(screen.getByRole('button', { name: 'HLF 20, Wassertrupp-Mann: Finn' }));
+    const dialog = screen.getByRole('dialog', { name: 'Qualifikation fehlt' });
+    expect(dialog).toHaveTextContent('Finn hat kein GF');
+
+    await user.click(within(dialog).getByRole('button', { name: 'Zurückziehen' }));
+    expect(screen.getByRole('button', { name: 'HLF 20, Staffelführer: Anna' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'HLF 20, Staffelführer: Anna' }));
+    await user.click(screen.getByRole('button', { name: 'HLF 20, Wassertrupp-Mann: Finn' }));
+    await user.click(screen.getByRole('button', { name: 'Trotzdem tauschen' }));
+    const leader = screen.getByRole('button', { name: 'HLF 20, Staffelführer: Finn' });
+    expect(leader).toHaveTextContent('händisch');
+    expect(leader).toHaveTextContent('ohne GF');
+    expect(
+      screen.getByText('Finn ist als Staffelführer auf HLF 20 eingeteilt, hat aber kein GF.'),
+    ).toBeInTheDocument();
+  });
+
+  it('teilt im Gruppen-Modus gleich große Gruppen ein', async () => {
+    const { user } = renderApp(staffel);
+    for (const member of staffel)
+      await user.click(screen.getByRole('button', { name: member.name }));
+    await user.click(screen.getByRole('button', { name: /Weiter: Übung einrichten/ }));
+    await user.click(screen.getByRole('button', { name: 'Gruppen (Stationen)' }));
+    await user.click(screen.getByRole('button', { name: '2 Gruppen' }));
+    await user.click(screen.getByRole('button', { name: 'Einteilung auslosen' }));
+
+    const groups = screen.getAllByRole('region', { name: /^Gruppe \d$/ });
+    expect(groups).toHaveLength(2);
+    for (const group of groups) expect(within(group).getAllByRole('button')).toHaveLength(3);
+  });
+
+  it('schaltet eine Qualifikation für heute ab', async () => {
+    const { user, storage } = renderApp(staffel);
+    await user.click(screen.getByRole('button', { name: 'Dirk' }));
+    const chip = screen.getByRole('button', {
+      name: /Atemschutzgeräteträger: Dirk heute tauglich/,
+    });
+    await user.click(chip);
+    expect(screen.getByText('heute nicht tauglich')).toBeInTheDocument();
+    expect(loadState(storage).state.session.disabledToday).toEqual({ d: ['AGT'] });
+  });
+
+  it('beginnt nach Rückfrage eine neue Übung', async () => {
+    const { user, storage } = renderApp(staffel);
+    await user.click(screen.getByRole('button', { name: 'Anna' }));
+    await user.click(screen.getByRole('button', { name: 'Neue Übung' }));
+    await user.click(
+      within(screen.getByRole('dialog', { name: 'Neue Übung beginnen?' })).getByRole('button', {
+        name: 'Neue Übung',
+      }),
+    );
+    expect(loadState(storage).state.session.presentIds).toEqual([]);
+    expect(loadState(storage).state.members).toHaveLength(6);
+  });
+
+  it('löscht ein Mitglied erst nach Bestätigung', async () => {
+    const { user, storage } = renderApp(staffel);
+    await user.click(screen.getByRole('button', { name: 'Stammdaten' }));
+    await user.click(screen.getByRole('button', { name: 'Finn löschen' }));
+    await user.click(screen.getByRole('button', { name: 'Abbrechen' }));
+    expect(loadState(storage).state.members).toHaveLength(6);
+    await user.click(screen.getByRole('button', { name: 'Finn löschen' }));
+    await user.click(screen.getByRole('button', { name: 'Endgültig löschen' }));
+    expect(loadState(storage).state.members.map((m) => m.name)).not.toContain('Finn');
+  });
+});

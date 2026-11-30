@@ -1,0 +1,60 @@
+import type { ReactNode } from 'react';
+import { Badge } from '../../components/Controls';
+import styles from '../ResultScreen.module.css';
+
+export interface SeatButtonProps {
+  readonly short?: string;
+  /** Name der Person oder `null` bei einem leeren Platz. */
+  readonly name: string | null;
+  readonly qualifications: string;
+  readonly selected: boolean;
+  readonly badges: ReactNode;
+  readonly accessibleLabel: string;
+  readonly onClick: () => void;
+}
+
+/** Ein antippbarer Eintrag (Platz auf dem Fahrzeug, Gruppenmitglied, Person ohne Position). */
+export function SeatButton({
+  short,
+  name,
+  qualifications,
+  selected,
+  badges,
+  accessibleLabel,
+  onClick,
+}: SeatButtonProps) {
+  return (
+    <button
+      type="button"
+      className={styles.seat}
+      aria-pressed={selected}
+      aria-label={accessibleLabel}
+      onClick={onClick}
+    >
+      {short && <span className={styles.short}>{short}</span>}
+      {name === null ? (
+        <span className={styles.emptySeat}>nicht besetzt</span>
+      ) : (
+        <span className={styles.person}>{name}</span>
+      )}
+      {selected ? <span className={styles.selectedHint}>Ausgewählt</span> : badges}
+      {name !== null && <span className={styles.quals}>{qualifications || '–'}</span>}
+    </button>
+  );
+}
+
+export function Legend() {
+  return (
+    <div className={styles.legend}>
+      <span className={styles.legendItem}>
+        <Badge kind="fixed">vorab</Badge>fest zugeteilt
+      </span>
+      <span className={styles.legendItem}>
+        <Badge kind="emergency">Notbesetzung</Badge>ohne nötige Qualifikation
+      </span>
+      <span className={styles.legendItem}>
+        <Badge kind="manual">händisch</Badge>getauscht
+      </span>
+    </div>
+  );
+}

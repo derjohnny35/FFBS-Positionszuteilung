@@ -1,0 +1,103 @@
+:root {
+  --color-bg: #f4f5f7;
+  --color-surface: #ffffff;
+  --color-surface-muted: #f4f5f7;
+  --color-ink: #16181d;
+  --color-ink-soft: #2b3140;
+  --color-muted: #5b6270;
+  --color-line: #e2e5ea;
+  --color-line-strong: #c9ced6;
+  --color-nav: #1e2633;
+  --color-nav-raised: #2c3646;
+  --color-nav-ink-muted: #c3c9d4;
+  --color-accent: #b3261e;
+  --color-accent-strong: #8c1d17;
+  --color-accent-soft: #fbeae8;
+  --color-chip: #eef0f3;
+  --color-success: #1f6b3a;
+  --color-warning-bg: #fff4db;
+  --color-warning-ink: #6b4200;
+  --color-info-bg: #e7eefd;
+  --color-info-ink: #1e3a8a;
+  --color-select: #1d4ed8;
+  --color-emergency-bg: #ffe7d1;
+  --color-emergency-ink: #7a3300;
+  --color-manual-bg: #f1e9fb;
+  --color-manual-ink: #5b2a86;
+  --color-fixed-bg: #e3e6eb;
+
+  --radius-s: 8px;
+  --radius-m: 12px;
+  --radius-l: 16px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --touch: 44px;
+
+  --font:
+    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+    sans-serif;
+
+  color-scheme: light;
+  font-family: var(--font);
+  color: var(--color-ink);
+  background: var(--color-bg);
+  -webkit-text-size-adjust: 100%;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--color-bg);
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-select);
+  outline-offset: 2px;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
