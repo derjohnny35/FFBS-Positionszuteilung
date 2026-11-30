@@ -79,13 +79,15 @@ Jedes Modul hat seine Tests direkt daneben (`*.test.ts(x)`).
 
 1. Vorab-Zuteilungen werden fest gesetzt.
 2. Die Fahrzeuge werden nach Priorität durchgegangen. Jedes bekommt die größte Besetzung, die
-   mit dem verbleibenden Personal regelkonform besetzbar ist (bipartites Matching). Bereits
-   besetzbare Positionen bleiben besetzbar – knappe Qualifikationen gehen so an wichtigere Fahrzeuge.
-3. Reicht es nicht einmal für die Mindestbesetzung, werden die wichtigsten Positionen besetzt,
-   falls erlaubt auch als **Notbesetzung** (TM auf TF-Position, Nicht-AGT auf AGT-Position).
-   Für GF und MA gibt es nie eine Notbesetzung.
+   mit dem verbleibenden Personal vollständig besetzbar ist (bipartites Matching) – falls
+   erlaubt mit **Notbesetzung** (TM auf TF-Position, Nicht-AGT auf AGT-Position), statt
+   Personen ohne Position zu lassen. Bereits besetzbare Positionen bleiben besetzbar; dafür
+   wird umverteilt (z. B. kommt ein Maschinist mit TF auf einen Maschinistenplatz, und sein
+   TF-Platz wird notbesetzt). Für GF und MA gibt es nie eine Notbesetzung.
+3. Reicht es nicht einmal für die Mindestbesetzung, werden die wichtigsten Positionen besetzt.
 4. Unter allen gültigen Besetzungen entscheidet der **Zufall** (kostenminimale Zuordnung mit
-   zufälligem Gleichstandsbruch; Notbesetzungen so, dass insgesamt möglichst wenig fehlt).
+   zufälligem Gleichstandsbruch). Vorrangig fehlen insgesamt möglichst wenige Qualifikationen;
+   nötige Notbesetzungen treffen weniger wichtige Positionen und Fahrzeuge mit niedrigerer Priorität.
 5. Der MTW (ohne Mindestbesetzung) nimmt die übrigen Personen auf, der Rest steht unter „Ohne Position“.
 
 Der Gruppen-Modus verteilt GF, MA, TF und AGT möglichst gleichmäßig (Greedy + lokale Verbesserung durch Tauschen).

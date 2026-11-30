@@ -252,14 +252,124 @@ describe('allocateVehicles', () => {
     expect(result.unassigned).toHaveLength(19 - 6 - MTW_SEATS);
   });
 
-  it('ohne MTW bleiben Übrige ohne Position', () => {
-    // Für eine zweite Gruppe fehlen Truppführer, das LF 10 bleibt Staffel: 4 Personen übrig.
+  it('besetzt lieber mit Notbesetzung, als Personen ohne Position zu lassen', () => {
+    // Für eine zweite Gruppe fehlen Truppführer. Statt Staffel + 3 Personen ohne Position
+    // wird das LF 10 Gruppe mit Truppleuten auf TF-Positionen.
     const team = [...sketchTeam(), ...people('extra', 4)];
     const config = defaultExerciseConfig();
     const result = allocate(team, config);
     expectValid(result, team, config);
-    expect(vehicle(result, 'LF10').crewId).toBe('staffel');
-    expect(result.unassigned).toHaveLength(4);
+    expect(vehicle(result, 'LF10').crewId).toBe('gruppe');
+    expect(result.unassigned).toHaveLength(1);
+
+    // Ohne erlaubte Notbesetzung bleibt es bei der Staffel, und ein TF-Platz bleibt leer.
+    const strict = { ...config, emergency: { truppmannOnTf: false, nonAgtOnAgt: false } };
+    const strictResult = allocate(team, strict);
+    expectValid(strictResult, team, strict);
+    expect(vehicle(strictResult, 'LF10').crewId).toBe('staffel');
+    expect(vehicle(strictResult, 'LF10').seats.filter((s) => s.memberId === null)).toHaveLength(1);
+    expect(strictResult.unassigned).toHaveLength(5);
+  });
+
+  it('setzt einen TF-Maschinisten als Maschinist ein, statt ihn als TF zu verbrauchen', () => {
+    // Fehlerbericht: Der GW-T blieb ohne Maschinist, weil der dritte Maschinist (auch TF)
+    // auf einer TF-Position saß, die ein Truppmann notbesetzen konnte.
+    const team = [
+      person('gf', 'GF'),
+      person('ma', 'MA'),
+      person('ma-tf', 'MA TF'),
+      person('tf', 'TF AGT'),
+      person('agt', 'AGT'),
+      ...people('m', 3),
+    ];
+    let config = setVehicleCrew(
+      setVehicleActive(defaultExerciseConfig(), 'LF10', false),
+      'HLF20',
+      'staffel',
+    );
+    config = setVehicleCrew(setVehicleActive(config, 'GWT', true), 'GWT', 'minimal');
+    for (let seed = 0; seed < 30; seed++) {
+      const result = allocate(team, config, seed);
+      expectValid(result, team, config);
+      expect(vehicle(result, 'GWT').crewId).toBe('minimal');
+      expect([occupant(result, 'HLF20', 'MA'), occupant(result, 'GWT', 'MA')].sort()).toEqual([
+        'ma',
+        'ma-tf',
+      ]);
+      expect(result.unassigned).toEqual([]);
+    }
+  });
+
+  it('besetzt bei voller Besetzung alle Anwesenden (Fehlerbericht 21 Personen)', () => {
+    // HLF 20 und LF 10 als Gruppe, GW-T 1/2: 21 Plätze für 21 Personen.
+    const team = [
+      person('zf', 'ZF TF AGT'),
+      person('gf1', 'GF TF AGT'),
+      person('gf2', 'GF TF'),
+      person('ma1', 'MA AGT'),
+      person('ma2', 'MA TF AGT'),
+      person('ma3', 'MA TF AGT'),
+      ...people('tf', 3, 'TF AGT'),
+      person('tf4', 'TF'),
+      ...people('agt', 6, 'AGT'),
+      ...people('m', 5),
+    ];
+    let config = setVehicleCrew(
+      setVehicleActive(defaultExerciseConfig(), 'GWT', true),
+      'GWT',
+      'trupp',
+    );
+    config = { ...config, emergency: { truppmannOnTf: true, nonAgtOnAgt: true } };
+    for (let seed = 0; seed < 20; seed++) {
+      const result = allocate(team, config, seed);
+      expectValid(result, team, config);
+      expect(result.vehicles.map((v) => v.crewId)).toEqual(['gruppe', 'gruppe', 'trupp']);
+      expect(result.vehicles.every((v) => v.seats.every((s) => s.memberId !== null))).toBe(true);
+      expect(occupant(result, 'GWT', 'MA')).toMatch(/^ma/);
+      expect(result.unassigned).toEqual([]);
+    }
+  });
+
+  it('legt nötige Notbesetzungen auf weniger wichtige Positionen', () => {
+    // Nur ein TF für AT-F und WT-F: Der Angriffstrupp-Führer bekommt den echten TF.
+    const team = [
+      person('gf', 'GF'),
+      person('ma', 'MA'),
+      person('tf', 'TF AGT'),
+      person('agt', 'AGT'),
+      ...people('m', 2),
+    ];
+    const config = setVehicleCrew(
+      setVehicleActive(defaultExerciseConfig(), 'LF10', false),
+      'HLF20',
+      'staffel',
+    );
+    for (let seed = 0; seed < 30; seed++) {
+      const result = allocate(team, config, seed);
+      expectValid(result, team, config);
+      expect(occupant(result, 'HLF20', 'ATF')).toBe('tf');
+      expect(occupant(result, 'HLF20', 'WTF')).toMatch(/^(m|agt)/);
+    }
+  });
+
+  it('legt Notbesetzungen bevorzugt auf Fahrzeuge mit niedrigerer Priorität', () => {
+    // Zwei Staffeln, aber nur 3 TF für 4 TF-Positionen (je AT-F und WT-F).
+    const team = [
+      ...people('gf', 2, 'GF'),
+      ...people('ma', 2, 'MA'),
+      ...people('tf', 3, 'TF AGT'),
+      ...people('agt', 2, 'AGT'),
+      ...people('m', 3),
+    ];
+    let config = setVehicleCrew(defaultExerciseConfig(), 'HLF20', 'staffel');
+    config = setVehicleCrew(config, 'LF10', 'staffel');
+    for (let seed = 0; seed < 30; seed++) {
+      const result = allocate(team, config, seed);
+      expectValid(result, team, config);
+      for (const slotId of ['ATF', 'WTF']) expect(occupant(result, 'HLF20', slotId)).toMatch(/^tf/);
+      expect(occupant(result, 'LF10', 'ATF')).toMatch(/^tf/);
+      expect(occupant(result, 'LF10', 'WTF')).not.toMatch(/^tf/);
+    }
   });
 
   it('wählt beim GW-T die größte machbare Besetzung', () => {

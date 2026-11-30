@@ -58,6 +58,11 @@ export function requiredQualifications(
   return matrix[slot.type];
 }
 
+/** Größter Wert von `importance` (= unwichtigste Positionsart). */
+const MAX_IMPORTANCE = Math.max(
+  ...Object.values(POSITION_TYPE_INFO).map((info) => info.importance),
+);
+
 /** Sortiert Positionen nach Wichtigkeit, bei Gleichstand in der Reihenfolge der Besetzung. */
 function byImportance(slots: readonly Slot[]): Slot[] {
   return [...slots].sort(
@@ -114,11 +119,13 @@ interface PlannedVehicle {
  *
  * 1. Vorab-Zuteilungen werden fest gesetzt.
  * 2. Fahrzeuge werden nach Priorität durchgegangen; jedes bekommt die größte Besetzung,
- *    die mit dem verbleibenden Personal regelkonform besetzbar ist. Positionen, die bereits
- *    besetzbar waren, bleiben es (knappe Qualifikationen gehen an wichtigere Fahrzeuge).
- * 3. Reicht es nicht für die Mindestbesetzung, werden die wichtigsten Positionen besetzt –
- *    falls erlaubt auch als Notbesetzung, wenn eine Position sonst leer bliebe.
- * 4. Unter allen gültigen Besetzungen entscheidet der Zufall.
+ *    die mit dem verbleibenden Personal vollständig besetzbar ist – falls erlaubt mit
+ *    Notbesetzung (TM auf TF-, Nicht-AGT auf AGT-Positionen), statt Personen ohne Position zu
+ *    lassen. Positionen, die bereits besetzbar waren, bleiben es; Personen werden dafür
+ *    umverteilt (z. B. ein TF-Maschinist auf den Maschinistenplatz, sein TF-Platz notbesetzt).
+ * 3. Reicht es nicht für die Mindestbesetzung, werden die wichtigsten Positionen besetzt.
+ * 4. Die Losung minimiert die Zahl fehlender Qualifikationen (Notbesetzungen nur, wo nötig);
+ *    unter allen gleichwertigen Besetzungen entscheidet der Zufall.
  * 5. Fahrzeuge ohne Mindestbesetzung (MTW) bekommen die übrigen Personen.
  */
 export function allocateVehicles(input: VehicleAllocationInput): VehicleResult {
@@ -136,18 +143,39 @@ export function allocateVehicles(input: VehicleAllocationInput): VehicleResult {
       missingQualifications(participant.qualifications, required).length === 0 ? [index] : [],
     );
 
+  const selections = activeSelections(config);
+
+  interface SlotEntry {
+    /** Personen, die die Position besetzen dürfen (inklusive erlaubter Notbesetzung). */
+    readonly candidates: number[];
+    /** Volle Anforderungen; fehlende Qualifikationen werden bei der Losung minimiert. */
+    readonly required: readonly Qualification[];
+    /**
+     * Rang der Position (größer = wichtiger). Wenn Notbesetzungen nötig sind, treffen sie
+     * bevorzugt weniger wichtige Positionen und Fahrzeuge mit niedrigerer Priorität.
+     */
+    readonly rank: number;
+  }
+  const entryFor = (slot: Slot, vehicleIndex: number): SlotEntry => {
+    const required = requiredQualifications(config.matrix, slot);
+    const relaxed = relaxedRequirements(required, config.emergency);
+    const rank =
+      (selections.length - vehicleIndex) * (MAX_IMPORTANCE + 1) +
+      (MAX_IMPORTANCE - POSITION_TYPE_INFO[slot.type].importance);
+    return { candidates: candidatesFor(relaxed ?? required), required, rank };
+  };
+
   let matcher = new SlotMatcher(pool.length);
-  /** Kandidaten und volle Anforderungen je Matcher-Index. */
-  const matcherSlots: { candidates: number[]; required: readonly Qualification[] }[] = [];
+  /** Einträge je Matcher-Index. */
+  const matcherSlots: SlotEntry[] = [];
 
   const openSlots = (vehicleId: string, crew: Crew) =>
     byImportance(crew.slots.filter((slot) => !fixedSeats.has(seatKey(vehicleId, slot.id))));
 
-  const selections = activeSelections(config);
   const planned: PlannedVehicle[] = [];
 
   // Schritt 2: Besetzung je Fahrzeug nach Priorität wählen.
-  for (const selection of selections) {
+  for (const [vehicleIndex, selection] of selections.entries()) {
     const vehicle = getVehicle(selection.vehicleId);
     if (vehicle.fillWithRemaining) continue;
 
@@ -161,24 +189,19 @@ export function allocateVehicles(input: VehicleAllocationInput): VehicleResult {
     let chosen: PlannedVehicle | null = null;
     for (const crew of crews) {
       const trial = matcher.clone();
-      const pending: {
-        slotId: string;
-        candidates: number[];
-        required: readonly Qualification[];
-      }[] = [];
+      const pending: { slotId: string; entry: SlotEntry }[] = [];
       const complete = openSlots(vehicle.id, crew).every((slot) => {
-        const required = requiredQualifications(config.matrix, slot);
-        const candidates = candidatesFor(required);
-        if (trial.tryAdd(candidates) === -1) return false;
-        pending.push({ slotId: slot.id, candidates, required });
+        const entry = entryFor(slot, vehicleIndex);
+        if (trial.tryAdd(entry.candidates) === -1) return false;
+        pending.push({ slotId: slot.id, entry });
         return true;
       });
       if (!complete) continue;
 
       const matcherIndex = new Map<string, number>();
-      for (const entry of pending) {
-        matcherIndex.set(entry.slotId, matcherSlots.length);
-        matcherSlots.push({ candidates: entry.candidates, required: entry.required });
+      for (const { slotId, entry } of pending) {
+        matcherIndex.set(slotId, matcherSlots.length);
+        matcherSlots.push(entry);
       }
       matcher = trial;
       chosen = { selection, vehicle, crew, matcherIndex };
@@ -186,39 +209,39 @@ export function allocateVehicles(input: VehicleAllocationInput): VehicleResult {
     }
 
     if (!chosen) {
-      // Nicht einmal die Mindestbesetzung ist regelkonform möglich: wichtigste Positionen zuerst,
-      // jeweils regelkonform oder – falls erlaubt – als Notbesetzung (Schritt 3).
+      // Nicht einmal die Mindestbesetzung ist vollständig möglich: wichtigste Positionen zuerst.
       const crew = crews[crews.length - 1] as Crew;
       const matcherIndex = new Map<string, number>();
       for (const slot of openSlots(vehicle.id, crew)) {
-        const required = requiredQualifications(config.matrix, slot);
-        const relaxed = relaxedRequirements(required, config.emergency);
-        for (const requirement of relaxed ? [required, relaxed] : [required]) {
-          const candidates = candidatesFor(requirement);
-          const index = matcher.tryAdd(candidates);
-          if (index === -1) continue;
-          matcherIndex.set(slot.id, index);
-          matcherSlots[index] = { candidates, required };
-          break;
-        }
+        const entry = entryFor(slot, vehicleIndex);
+        const index = matcher.tryAdd(entry.candidates);
+        if (index === -1) continue;
+        matcherIndex.set(slot.id, index);
+        matcherSlots[index] = entry;
       }
       chosen = { selection, vehicle, crew, matcherIndex };
     }
     planned.push(chosen);
   }
 
-  // Schritt 4: zufällige Besetzung. Notbesetzungen werden so verteilt, dass insgesamt möglichst
-  // wenige Qualifikationen fehlen.
+  // Schritt 4: zufällige Besetzung. Vorrangig fehlen insgesamt möglichst wenige
+  // Qualifikationen; nötige Notbesetzungen treffen dann die Positionen mit kleinem Rang.
+  // Eine Notbesetzung lockert höchstens TF und AGT, also fehlen je Position höchstens 2.
+  const maxRank = selections.length * (MAX_IMPORTANCE + 1) + MAX_IMPORTANCE;
+  const missingWeight = 2 * matcherSlots.length * maxRank + 1;
   const personOfSlot = randomAssignment(
     matcherSlots.map((entry) => entry.candidates),
     pool.length,
     {
       random,
-      penalty: (slotIndex, person) =>
-        missingQualifications(
+      penalty: (slotIndex, person) => {
+        const entry = matcherSlots[slotIndex] as SlotEntry;
+        const missing = missingQualifications(
           (pool[person] as Participant).qualifications,
-          (matcherSlots[slotIndex] as { required: readonly Qualification[] }).required,
-        ).length,
+          entry.required,
+        ).length;
+        return missing * (missingWeight + entry.rank);
+      },
     },
   );
   const used = new Set(personOfSlot);
