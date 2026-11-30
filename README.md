@@ -51,6 +51,10 @@ eine Spalte `ZF`, `GF`, `MA`, `TF`, `AGT` mit `x`/`ja`/`1` oder eine Spalte `Qua
 mit einer Liste wie `GF TF AGT`. Trennzeichen `;`, `,` oder Tab. Bestehende Mitglieder werden
 über den Namen erkannt; niemand wird gelöscht.
 
+Eine vollständige Beispielliste mit 36 erfundenen Mitgliedern liegt unter
+[`testdata/mitglieder-beispiel.csv`](testdata/mitglieder-beispiel.csv) – zum Ausprobieren
+über „Stammdaten → CSV importieren“.
+
 ```csv
 Name;ZF;GF;MA;TF;AGT
 Anna Becker;;x;;x;x
