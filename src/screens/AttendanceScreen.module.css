@@ -76,6 +76,9 @@
   border-radius: 14px;
   border: 2px solid transparent;
   background: #eceef1;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .present {
@@ -84,6 +87,7 @@
 }
 
 .toggle {
+  width: 100%;
   display: flex;
   align-items: center;
   gap: var(--space-3);

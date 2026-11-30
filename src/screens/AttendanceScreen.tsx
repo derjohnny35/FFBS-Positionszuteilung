@@ -16,15 +16,18 @@ function MemberTile({ member }: { readonly member: Member }) {
   const { state, dispatch } = useApp();
   const present = state.session.presentIds.includes(member.id);
   const disabled = state.session.disabledToday[member.id] ?? [];
+  const toggle = () => dispatch({ type: 'attendance/toggle', memberId: member.id });
 
   return (
-    <div className={classNames(styles.tile, present && styles.present)}>
-      <button
-        type="button"
-        className={styles.toggle}
-        aria-pressed={present}
-        onClick={() => dispatch({ type: 'attendance/toggle', memberId: member.id })}
-      >
+    // Die ganze Kachel ist antippbar. Für Tastatur und Screenreader bleibt der Button das
+    // Bedienelement; Tipps auf die Qualifikations-Chips (eigene Buttons) schalten nur diese um.
+    <div
+      className={classNames(styles.tile, present && styles.present)}
+      onClick={(event) => {
+        if (!(event.target as HTMLElement).closest('button')) toggle();
+      }}
+    >
+      <button type="button" className={styles.toggle} aria-pressed={present} onClick={toggle}>
         <span className={styles.checkCircle}>
           {present && <Icon name="check" size={16} strokeWidth={3} />}
         </span>

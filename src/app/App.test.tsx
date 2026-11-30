@@ -165,6 +165,24 @@ describe('App', () => {
     await user.click(chip);
     expect(screen.getByText('heute nicht tauglich')).toBeInTheDocument();
     expect(loadState(storage).state.session.disabledToday).toEqual({ d: ['AGT'] });
+    // Der Tipp auf den Chip ändert die Anwesenheit nicht.
+    expect(loadState(storage).state.session.presentIds).toEqual(['d']);
+  });
+
+  it('meldet über die ganze Kachel an und ab', async () => {
+    const { user, storage } = renderApp(staffel);
+    const tileOf = (name: string): HTMLElement => {
+      const tile = screen.getByRole('button', { name }).parentElement;
+      if (!tile) throw new Error(`Kachel fehlt: ${name}`);
+      return tile;
+    };
+    // Tipp auf den Text „nicht anwesend“ unter dem Namen, nicht auf den Namen selbst.
+    await user.click(within(tileOf('Eva')).getByText('nicht anwesend'));
+    expect(loadState(storage).state.session.presentIds).toEqual(['e']);
+
+    // Tipp auf die leere Fläche der Kachel meldet wieder ab.
+    await user.click(tileOf('Eva'));
+    expect(loadState(storage).state.session.presentIds).toEqual([]);
   });
 
   it('beginnt nach Rückfrage eine neue Übung', async () => {
