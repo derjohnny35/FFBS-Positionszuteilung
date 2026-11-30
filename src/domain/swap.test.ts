@@ -10,7 +10,6 @@ const result: VehicleResult = {
   vehicles: [
     {
       vehicleId: 'HLF20',
-      selectedCrewId: 'staffel',
       crewId: 'staffel',
       seats: [
         { slotId: 'GF', memberId: 'Anna', origin: 'drawn' },

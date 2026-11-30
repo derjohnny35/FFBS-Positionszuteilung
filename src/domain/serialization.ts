@@ -137,12 +137,13 @@ export function repairExerciseConfig(value: unknown): ExerciseConfig {
 function parseVehicleAssignment(value: unknown): VehicleAssignment {
   const record = expectRecord(value, 'Fahrzeug');
   const vehicle = getVehicle(expectString(record.vehicleId, 'Fahrzeug.vehicleId'));
-  const crew = getCrew(vehicle, expectString(record.crewId, 'Fahrzeug.crewId'));
-  const selectedCrew = getCrew(
+  // Ältere Ergebnisse speicherten die gewählte Besetzung als `selectedCrewId` und nur die
+  // Plätze einer ggf. kleineren Besetzung. Fehlende Plätze werden als leer ergänzt.
+  const crew = getCrew(
     vehicle,
-    expectString(record.selectedCrewId, 'Fahrzeug.selectedCrewId'),
+    expectString(record.selectedCrewId ?? record.crewId, 'Fahrzeug.crewId'),
   );
-  const seats = expectArray(record.seats, 'Fahrzeug.seats').map((entry) => {
+  const stored = expectArray(record.seats, 'Fahrzeug.seats').map((entry) => {
     const seat = expectRecord(entry, 'Platz');
     const memberId = seat.memberId === null ? null : expectString(seat.memberId, 'Platz.memberId');
     return {
@@ -151,11 +152,17 @@ function parseVehicleAssignment(value: unknown): VehicleAssignment {
       origin: expectOneOf(seat.origin, ['drawn', 'fixed', 'manual'] as const, 'Platz.origin'),
     };
   });
-  const expected = crew.slots.map((slot) => slot.id).join();
-  if (seats.map((seat) => seat.slotId).join() !== expected) {
+  const bySlot = new Map(stored.map((seat) => [seat.slotId, seat]));
+  if (
+    bySlot.size !== stored.length ||
+    stored.some((seat) => !crew.slots.some((s) => s.id === seat.slotId))
+  ) {
     throw new ValidationError('Fahrzeug.seats passen nicht zur Besetzung');
   }
-  return { vehicleId: vehicle.id, selectedCrewId: selectedCrew.id, crewId: crew.id, seats };
+  const seats = crew.slots.map(
+    (slot) => bySlot.get(slot.id) ?? { slotId: slot.id, memberId: null, origin: 'drawn' as const },
+  );
+  return { vehicleId: vehicle.id, crewId: crew.id, seats };
 }
 
 /** Prüft ein gespeichertes Ergebnis. Wirft bei Unstimmigkeiten (dann wird es verworfen). */

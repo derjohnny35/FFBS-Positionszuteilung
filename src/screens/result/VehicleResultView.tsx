@@ -90,6 +90,7 @@ export function VehicleResultView({ result }: { readonly result: VehicleResult }
         {result.vehicles.map((assignment, index) => {
           const vehicle = getVehicle(assignment.vehicleId);
           const crew = getCrew(vehicle, assignment.crewId);
+          const free = assignment.seats.filter((seat) => seat.memberId === null).length;
           return (
             <section key={vehicle.id} className={styles.card} aria-label={vehicle.name}>
               <div className={styles.cardHeader}>
@@ -98,7 +99,10 @@ export function VehicleResultView({ result }: { readonly result: VehicleResult }
                   <h2>{vehicle.name}</h2>
                   <span className={styles.callSign}>{vehicle.callSign}</span>
                 </div>
-                <span className={styles.crewLabel}>{crew.label}</span>
+                <span className={styles.crewLabel}>
+                  {crew.label}
+                  {free > 0 && !vehicle.fillWithRemaining && ` · ${free} frei`}
+                </span>
               </div>
               <ul className={styles.list}>
                 {assignment.seats.map((seat) => {

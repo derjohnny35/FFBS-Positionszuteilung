@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { allocateVehicles, requiredQualifications, type VehicleResult } from './allocation';
+import {
+  allocateVehicles,
+  occupiedCrew,
+  requiredQualifications,
+  type VehicleResult,
+} from './allocation';
 import {
   addPreAssignment,
   defaultExerciseConfig,
@@ -22,6 +27,11 @@ function vehicle(result: VehicleResult, vehicleId: string) {
   const found = result.vehicles.find((candidate) => candidate.vehicleId === vehicleId);
   if (!found) throw new Error(`Fahrzeug fehlt: ${vehicleId}`);
   return found;
+}
+
+/** Größte vollständig besetzte Besetzung (`null` = nicht einmal die Mindestbesetzung). */
+function crewOf(result: VehicleResult, vehicleId: string): string | null {
+  return occupiedCrew(vehicle(result, vehicleId))?.id ?? null;
 }
 
 function occupant(result: VehicleResult, vehicleId: string, slotId: string): string | null {
@@ -54,6 +64,22 @@ function expectValid(result: VehicleResult, participants: Participant[], config:
   }
   // Jede anwesende Person genau einmal.
   expect([...seen].sort()).toEqual(participants.map((p) => p.memberId).sort());
+
+  // Niemand bleibt ohne Position, der direkt auf einen freien Platz passen würde.
+  for (const memberId of result.unassigned) {
+    const qualifications = (byId.get(memberId) as Participant).qualifications;
+    for (const assignment of result.vehicles) {
+      const crew = getCrew(getVehicle(assignment.vehicleId), assignment.crewId);
+      for (const seat of assignment.seats.filter((s) => s.memberId === null)) {
+        const required = requiredQualifications(config.matrix, getSlot(crew, seat.slotId));
+        const allowed = relaxedRequirements(required, config.emergency) ?? required;
+        expect(
+          missingQualifications(qualifications, allowed),
+          `${memberId} passt auf ${assignment.vehicleId}/${seat.slotId}`,
+        ).not.toEqual([]);
+      }
+    }
+  }
 }
 
 /** Beispiel aus den UI-Skizzen: 15 Anwesende. */
@@ -90,7 +116,7 @@ describe('allocateVehicles', () => {
     const config = setVehicleActive(defaultExerciseConfig(), 'LF10', false);
     const result = allocate(team, config);
     expectValid(result, team, config);
-    expect(vehicle(result, 'HLF20').crewId).toBe('gruppe');
+    expect(crewOf(result, 'HLF20')).toBe('gruppe');
     expect(occupant(result, 'HLF20', 'GF')).toBe('gf');
     expect(occupant(result, 'HLF20', 'MA')).toBe('ma');
     expect(occupant(result, 'HLF20', 'ATF')).toBe('atf1');
@@ -104,8 +130,8 @@ describe('allocateVehicles', () => {
     for (let seed = 0; seed < 20; seed++) {
       const result = allocate(team, config, seed);
       expectValid(result, team, config);
-      expect(vehicle(result, 'HLF20').crewId).toBe('gruppe');
-      expect(vehicle(result, 'LF10').crewId).toBe('staffel');
+      expect(crewOf(result, 'HLF20')).toBe('gruppe');
+      expect(crewOf(result, 'LF10')).toBe('staffel');
       expect(result.unassigned).toEqual([]);
     }
   });
@@ -130,7 +156,9 @@ describe('allocateVehicles', () => {
     const config = setVehicleActive(defaultExerciseConfig(), 'LF10', false);
     const result = allocate(team, config);
     expectValid(result, team, config);
-    expect(vehicle(result, 'HLF20').crewId).toBe('staffel');
+    expect(crewOf(result, 'HLF20')).toBeNull();
+    // Alle Plätze der gewählten Gruppe werden angezeigt, auch die leeren.
+    expect(vehicle(result, 'HLF20').seats).toHaveLength(9);
     expect(occupant(result, 'HLF20', 'GF')).toBe('gf');
     expect(occupant(result, 'HLF20', 'MA')).toBe('ma');
     // Der Wassertrupp-Führer ist wichtiger als der Wassertrupp-Mann: Notbesetzung mit „m“.
@@ -259,16 +287,65 @@ describe('allocateVehicles', () => {
     const config = defaultExerciseConfig();
     const result = allocate(team, config);
     expectValid(result, team, config);
-    expect(vehicle(result, 'LF10').crewId).toBe('gruppe');
+    expect(crewOf(result, 'LF10')).toBe('gruppe');
     expect(result.unassigned).toHaveLength(1);
 
     // Ohne erlaubte Notbesetzung bleibt es bei der Staffel, und ein TF-Platz bleibt leer.
     const strict = { ...config, emergency: { truppmannOnTf: false, nonAgtOnAgt: false } };
     const strictResult = allocate(team, strict);
     expectValid(strictResult, team, strict);
-    expect(vehicle(strictResult, 'LF10').crewId).toBe('staffel');
-    expect(vehicle(strictResult, 'LF10').seats.filter((s) => s.memberId === null)).toHaveLength(1);
-    expect(strictResult.unassigned).toHaveLength(5);
+    // Für die Staffel fehlt ein TF; Melder und Schlauchtrupp-Mann der gewählten Gruppe
+    // bekommen trotzdem Übrige, nur die beiden TF-Plätze bleiben leer.
+    expect(crewOf(strictResult, 'LF10')).toBeNull();
+    expect(occupant(strictResult, 'LF10', 'ME')).not.toBeNull();
+    expect(occupant(strictResult, 'LF10', 'STM')).not.toBeNull();
+    expect(vehicle(strictResult, 'LF10').seats.filter((s) => s.memberId === null)).toHaveLength(2);
+    expect(strictResult.unassigned).toHaveLength(3);
+  });
+
+  it('verteilt Übrige auf freie Plätze der gewählten Besetzung, auch wenn sie unvollständig bleibt', () => {
+    // 8 Personen für eine Gruppe 1/8 (9 Plätze): Staffel vollständig, dazu 2 weitere Plätze.
+    const team = [
+      person('gf', 'GF'),
+      person('ma', 'MA'),
+      person('atf', 'TF AGT'),
+      person('agt', 'AGT'),
+      person('tf', 'TF'),
+      ...people('m', 3),
+    ];
+    const config = setVehicleActive(defaultExerciseConfig(), 'LF10', false);
+    for (let seed = 0; seed < 20; seed++) {
+      const result = allocate(team, config, seed);
+      expectValid(result, team, config);
+      expect(crewOf(result, 'HLF20')).toBe('staffel');
+      expect(vehicle(result, 'HLF20').seats).toHaveLength(9);
+      expect(vehicle(result, 'HLF20').seats.filter((s) => s.memberId === null)).toHaveLength(1);
+      expect(result.unassigned).toEqual([]);
+    }
+  });
+
+  it('füllt die Fahrzeuge vor dem MTW auf', () => {
+    const team = [
+      person('gf', 'GF'),
+      person('ma', 'MA'),
+      person('atf', 'TF AGT'),
+      person('agt', 'AGT'),
+      person('tf', 'TF'),
+      ...people('m', 4),
+    ];
+    const config = {
+      ...setVehicleActive(setVehicleActive(defaultExerciseConfig(), 'LF10', false), 'MTW', true),
+      emergency: { truppmannOnTf: false, nonAgtOnAgt: false },
+    };
+    const result = allocate(team, config);
+    expectValid(result, team, config);
+    // Gruppe: ST-F braucht TF und bleibt leer, die anderen 8 Plätze sind besetzt;
+    // erst die 9. Person kommt in den MTW.
+    expect(vehicle(result, 'HLF20').seats.filter((s) => s.memberId === null)).toEqual([
+      { slotId: 'STF', memberId: null, origin: 'drawn' },
+    ]);
+    expect(vehicle(result, 'MTW').seats.filter((s) => s.memberId !== null)).toHaveLength(1);
+    expect(result.unassigned).toEqual([]);
   });
 
   it('setzt einen TF-Maschinisten als Maschinist ein, statt ihn als TF zu verbrauchen', () => {
@@ -291,7 +368,7 @@ describe('allocateVehicles', () => {
     for (let seed = 0; seed < 30; seed++) {
       const result = allocate(team, config, seed);
       expectValid(result, team, config);
-      expect(vehicle(result, 'GWT').crewId).toBe('minimal');
+      expect(crewOf(result, 'GWT')).toBe('minimal');
       expect([occupant(result, 'HLF20', 'MA'), occupant(result, 'GWT', 'MA')].sort()).toEqual([
         'ma',
         'ma-tf',
@@ -323,7 +400,11 @@ describe('allocateVehicles', () => {
     for (let seed = 0; seed < 20; seed++) {
       const result = allocate(team, config, seed);
       expectValid(result, team, config);
-      expect(result.vehicles.map((v) => v.crewId)).toEqual(['gruppe', 'gruppe', 'trupp']);
+      expect(result.vehicles.map((v) => occupiedCrew(v)?.id)).toEqual([
+        'gruppe',
+        'gruppe',
+        'trupp',
+      ]);
       expect(result.vehicles.every((v) => v.seats.every((s) => s.memberId !== null))).toBe(true);
       expect(occupant(result, 'GWT', 'MA')).toMatch(/^ma/);
       expect(result.unassigned).toEqual([]);
@@ -379,12 +460,11 @@ describe('allocateVehicles', () => {
       false,
     );
     config = setVehicleActive(config, 'GWT', true);
-    expect(vehicle(allocate([person('tf', 'TF'), person('ma', 'MA')], config), 'GWT').crewId).toBe(
+    expect(crewOf(allocate([person('tf', 'TF'), person('ma', 'MA')], config), 'GWT')).toBe(
       'minimal',
     );
     expect(
-      vehicle(allocate([person('tf', 'TF'), person('ma', 'MA'), person('m')], config), 'GWT')
-        .crewId,
+      crewOf(allocate([person('tf', 'TF'), person('ma', 'MA'), person('m')], config), 'GWT'),
     ).toBe('trupp');
     const full = [
       person('gf', 'GF'),
@@ -392,7 +472,7 @@ describe('allocateVehicles', () => {
       ...people('tf', 2, 'TF'),
       ...people('m', 2),
     ];
-    expect(vehicle(allocate(full, config), 'GWT').crewId).toBe('staffel');
+    expect(crewOf(allocate(full, config), 'GWT')).toBe('staffel');
   });
 
   it('ohne Atemschutz braucht der Angriffstrupp kein AGT', () => {

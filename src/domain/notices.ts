@@ -1,4 +1,4 @@
-import { requiredQualifications, type Seat, type VehicleResult } from './allocation';
+import { occupiedCrew, requiredQualifications, type Seat, type VehicleResult } from './allocation';
 import type { Participant } from './participants';
 import { missingQualifications, type RequirementMatrix } from './positions';
 import { formatQualificationList, type Qualification } from './qualifications';
@@ -48,14 +48,6 @@ export function vehicleNotices(
     const vehicle = getVehicle(assignment.vehicleId);
     const crew = getCrew(vehicle, assignment.crewId);
 
-    if (assignment.crewId !== assignment.selectedCrewId) {
-      const selected = getCrew(vehicle, assignment.selectedCrewId);
-      notices.push({
-        level: 'warning',
-        message: `${vehicle.name} als ${crew.label} besetzt statt ${selected.label}.`,
-      });
-    }
-
     const occupied = assignment.seats.filter((seat) => seat.memberId !== null);
     if (vehicle.fillWithRemaining) {
       if (occupied.length === 0) {
@@ -64,11 +56,18 @@ export function vehicleNotices(
     } else {
       const empty = assignment.seats
         .filter((seat) => seat.memberId === null)
-        .map((seat) => getSlot(crew, seat.slotId).label);
-      if (empty.length > 0) {
+        .map((seat) => getSlot(crew, seat.slotId).label)
+        .join(', ');
+      const full = occupiedCrew(assignment);
+      if (full === null) {
         notices.push({
           level: 'warning',
-          message: `${vehicle.name} fährt unterbesetzt: ${empty.join(', ')} nicht besetzt.`,
+          message: `${vehicle.name} fährt unterbesetzt: ${empty} nicht besetzt.`,
+        });
+      } else if (full.id !== crew.id) {
+        notices.push({
+          level: 'warning',
+          message: `${vehicle.name} als ${full.label} besetzt statt ${crew.label}: ${empty} nicht besetzt.`,
         });
       }
     }

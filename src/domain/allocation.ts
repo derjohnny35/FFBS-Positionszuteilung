@@ -30,11 +30,28 @@ export interface Seat {
 export interface VehicleAssignment {
   readonly vehicleId: string;
   /** Vom Übungsleiter gewählte Besetzung. */
-  readonly selectedCrewId: string;
-  /** Tatsächlich verwendete Besetzung (bei Personalmangel kleiner). */
   readonly crewId: string;
-  /** Plätze in der Reihenfolge der Besetzung. */
+  /**
+   * Alle Plätze der gewählten Besetzung in ihrer Reihenfolge. Bei Personalmangel bleiben
+   * einzelne Plätze leer (`memberId: null`) und können händisch besetzt werden.
+   */
   readonly seats: readonly Seat[];
+}
+
+/**
+ * Größte Besetzung des Fahrzeugs (bis zur gewählten), deren Plätze alle besetzt sind –
+ * `null`, wenn nicht einmal die Mindestbesetzung vollständig ist.
+ */
+export function occupiedCrew(assignment: VehicleAssignment): Crew | null {
+  const vehicle = getVehicle(assignment.vehicleId);
+  const occupied = new Set(
+    assignment.seats.filter((seat) => seat.memberId !== null).map((seat) => seat.slotId),
+  );
+  return (
+    crewsFrom(vehicle, assignment.crewId).find((crew) =>
+      crew.slots.every((slot) => occupied.has(slot.id)),
+    ) ?? null
+  );
 }
 
 export interface VehicleResult {
@@ -108,7 +125,9 @@ function validateInput({ participants, config }: VehicleAllocationInput): void {
 
 interface PlannedVehicle {
   readonly selection: VehicleSelection;
+  readonly vehicleIndex: number;
   readonly vehicle: VehicleDefinition;
+  /** Besetzung, die vollständig (bzw. bestmöglich) gefüllt wird. */
   readonly crew: Crew;
   /** Positions-Id → Index im Matcher (nur für Positionen, die gelost werden). */
   readonly matcherIndex: Map<string, number>;
@@ -124,6 +143,8 @@ interface PlannedVehicle {
  *    lassen. Positionen, die bereits besetzbar waren, bleiben es; Personen werden dafür
  *    umverteilt (z. B. ein TF-Maschinist auf den Maschinistenplatz, sein TF-Platz notbesetzt).
  * 3. Reicht es nicht für die Mindestbesetzung, werden die wichtigsten Positionen besetzt.
+ *    Bleiben danach Personen übrig, kommen sie auf die freien Plätze der gewählten
+ *    Besetzung (z. B. Melder einer nicht vollständigen Gruppe), soweit sie dafür in Frage kommen.
  * 4. Die Losung minimiert die Zahl fehlender Qualifikationen (Notbesetzungen nur, wo nötig);
  *    unter allen gleichwertigen Besetzungen entscheidet der Zufall.
  * 5. Fahrzeuge ohne Mindestbesetzung (MTW) bekommen die übrigen Personen.
@@ -204,7 +225,7 @@ export function allocateVehicles(input: VehicleAllocationInput): VehicleResult {
         matcherSlots.push(entry);
       }
       matcher = trial;
-      chosen = { selection, vehicle, crew, matcherIndex };
+      chosen = { selection, vehicleIndex, vehicle, crew, matcherIndex };
       break;
     }
 
@@ -219,9 +240,25 @@ export function allocateVehicles(input: VehicleAllocationInput): VehicleResult {
         matcherIndex.set(slot.id, index);
         matcherSlots[index] = entry;
       }
-      chosen = { selection, vehicle, crew, matcherIndex };
+      chosen = { selection, vehicleIndex, vehicle, crew, matcherIndex };
     }
     planned.push(chosen);
+  }
+
+  // Schritt 3 (Rest): Übrige Personen auf freie Plätze der gewählten Besetzung, nach
+  // Priorität und Wichtigkeit – auch wenn die nächstgrößere Besetzung nicht vollständig wird.
+  for (const plan of planned) {
+    const selectedCrew = getCrew(plan.vehicle, plan.selection.crewId);
+    const extraSlots = openSlots(plan.vehicle.id, selectedCrew).filter(
+      (slot) => !plan.crew.slots.some((plannedSlot) => plannedSlot.id === slot.id),
+    );
+    for (const slot of extraSlots) {
+      const entry = entryFor(slot, plan.vehicleIndex);
+      const index = matcher.tryAdd(entry.candidates);
+      if (index === -1) continue;
+      plan.matcherIndex.set(slot.id, index);
+      matcherSlots[index] = entry;
+    }
   }
 
   // Schritt 4: zufällige Besetzung. Vorrangig fehlen insgesamt möglichst wenige
@@ -255,11 +292,11 @@ export function allocateVehicles(input: VehicleAllocationInput): VehicleResult {
 
   const assignments = new Map<string, VehicleAssignment>();
   for (const plan of planned) {
+    const selectedCrew = getCrew(plan.vehicle, plan.selection.crewId);
     assignments.set(plan.vehicle.id, {
       vehicleId: plan.vehicle.id,
-      selectedCrewId: plan.selection.crewId,
-      crewId: plan.crew.id,
-      seats: seatsFor(plan.vehicle.id, plan.crew, (slot) => {
+      crewId: selectedCrew.id,
+      seats: seatsFor(plan.vehicle.id, selectedCrew, (slot) => {
         const index = plan.matcherIndex.get(slot.id);
         if (index === undefined) return null;
         return (pool[personOfSlot[index] as number] as Participant).memberId;
@@ -278,7 +315,6 @@ export function allocateVehicles(input: VehicleAllocationInput): VehicleResult {
     const crew = getCrew(vehicle, selection.crewId);
     assignments.set(vehicle.id, {
       vehicleId: vehicle.id,
-      selectedCrewId: selection.crewId,
       crewId: crew.id,
       seats: seatsFor(vehicle.id, crew, (slot) => {
         const required = requiredQualifications(config.matrix, slot);

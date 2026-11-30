@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import exampleCsv from '../../testdata/mitglieder-beispiel.csv?raw';
-import { allocateVehicles } from '../domain/allocation';
+import { allocateVehicles, occupiedCrew } from '../domain/allocation';
 import { defaultExerciseConfig, setVehicleActive } from '../domain/exercise';
 import { createMember } from '../domain/members';
 import { buildParticipants } from '../domain/participants';
@@ -30,6 +30,9 @@ describe('Beispiel-Mitgliederliste (testdata/mitglieder-beispiel.csv)', () => {
     const participants = buildParticipants(members, present, {});
     const config = setVehicleActive(defaultExerciseConfig(), 'MTW', true);
     const result = allocateVehicles({ participants, config, random: createSeededRandom(1) });
-    expect(result.vehicles.map((v) => v.crewId)).toEqual(['gruppe', 'gruppe', 'frei']);
+    expect(result.vehicles.slice(0, 2).map((v) => occupiedCrew(v)?.id)).toEqual([
+      'gruppe',
+      'gruppe',
+    ]);
   });
 });

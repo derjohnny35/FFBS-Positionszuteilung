@@ -98,4 +98,44 @@ describe('Speicherung', () => {
     expect(state.session.step).toBe('exercise');
     expect(state.session.resultConfirmed).toBe(false);
   });
+
+  it('übernimmt Ergebnisse im alten Format und ergänzt fehlende Plätze', () => {
+    const raw = JSON.parse(serializeState(sampleState())) as {
+      session: Record<string, unknown>;
+    };
+    // Altes Format: gewählte Gruppe, gespeichert nur die Plätze der Staffel.
+    raw.session.result = {
+      mode: 'vehicles',
+      vehicles: [
+        {
+          vehicleId: 'HLF20',
+          selectedCrewId: 'gruppe',
+          crewId: 'staffel',
+          seats: ['GF', 'MA', 'ATF', 'ATM', 'WTF', 'WTM'].map((slotId) => ({
+            slotId,
+            memberId: slotId === 'GF' ? 'a' : null,
+            origin: 'drawn',
+          })),
+        },
+      ],
+      unassigned: ['b', 'c'],
+    };
+    const result = parseState(JSON.stringify(raw)).session.result;
+    expect(result?.mode).toBe('vehicles');
+    if (result?.mode !== 'vehicles') return;
+    const hlf = result.vehicles[0];
+    expect(hlf?.crewId).toBe('gruppe');
+    expect(hlf?.seats.map((seat) => seat.slotId)).toEqual([
+      'GF',
+      'MA',
+      'ME',
+      'ATF',
+      'ATM',
+      'WTF',
+      'WTM',
+      'STF',
+      'STM',
+    ]);
+    expect(hlf?.seats[0]?.memberId).toBe('a');
+  });
 });

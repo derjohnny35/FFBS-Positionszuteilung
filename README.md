@@ -85,6 +85,9 @@ Jedes Modul hat seine Tests direkt daneben (`*.test.ts(x)`).
    wird umverteilt (z. B. kommt ein Maschinist mit TF auf einen Maschinistenplatz, und sein
    TF-Platz wird notbesetzt). Für GF und MA gibt es nie eine Notbesetzung.
 3. Reicht es nicht einmal für die Mindestbesetzung, werden die wichtigsten Positionen besetzt.
+   Übrige Personen kommen danach auf die freien Plätze der gewählten Besetzung (z. B. Melder einer
+   unvollständigen Gruppe), soweit sie dafür in Frage kommen. In der Einteilung werden immer alle
+   Plätze der gewählten Besetzung angezeigt; leere Plätze lassen sich händisch besetzen.
 4. Unter allen gültigen Besetzungen entscheidet der **Zufall** (kostenminimale Zuordnung mit
    zufälligem Gleichstandsbruch). Vorrangig fehlen insgesamt möglichst wenige Qualifikationen;
    nötige Notbesetzungen treffen weniger wichtige Positionen und Fahrzeuge mit niedrigerer Priorität.
