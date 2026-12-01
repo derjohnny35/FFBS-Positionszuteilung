@@ -39,4 +39,12 @@ describe('Hervorhebung der Positionen', () => {
   it('MTW: keine Hervorhebung', () => {
     expect(Object.values(tones('MTW', 'frei')).every((tone) => tone === null)).toBe(true);
   });
+
+  it('MTW: Fahrer als MA, alle weiteren als TM geführt', () => {
+    const slots = getCrew(getVehicle('MTW'), 'frei').slots;
+    expect(slots[0]).toMatchObject({ short: 'Ma', label: 'Maschinist' });
+    expect(slots.slice(1).every((slot) => slot.short === 'TM' && slot.label === 'Truppmann')).toBe(
+      true,
+    );
+  });
 });

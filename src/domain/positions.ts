@@ -44,8 +44,8 @@ export const POSITION_TYPE_INFO: Readonly<Record<PositionType, PositionTypeInfo>
   STF: { label: 'Schlauchtrupp-Führer', importance: 6 },
   STM: { label: 'Schlauchtrupp-Mann', importance: 7 },
   ME: { label: 'Melder', importance: 8 },
-  FA: { label: 'Fahrer (MTW)', importance: 9 },
-  MF: { label: 'Mitfahrer (MTW)', importance: 10 },
+  FA: { label: 'Maschinist (MTW)', importance: 9 },
+  MF: { label: 'Truppmann (MTW)', importance: 10 },
 };
 
 /** Benötigte Qualifikationen je Positionsart. */

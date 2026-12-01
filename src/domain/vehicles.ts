@@ -110,16 +110,19 @@ const GWT_MINIMAL: Crew = {
   slots: [slot('T1F', 'TRF', 'Truppführer', 'TF'), slot('MA', 'MA', 'Maschinist', 'Ma')],
 };
 
-/** Sitzplätze im MTW (Fahrer + 8 Mitfahrer). */
+/**
+ * Sitzplätze im MTW (Fahrer + 8 Mitfahrer). Zur Einheitlichkeit heißt der Fahrer „Maschinist“
+ * und die Mitfahrer „Truppmann“; besondere Qualifikationen brauchen sie nicht (Klasse B).
+ */
 export const MTW_SEATS = 9;
 
 const MTW_FREE: Crew = {
   id: 'frei',
   label: 'ohne Mindestbesetzung',
   slots: [
-    slot('FA', 'FA', 'Fahrer', 'Fa'),
+    slot('FA', 'FA', 'Maschinist', 'Ma'),
     ...Array.from({ length: MTW_SEATS - 1 }, (_, index) =>
-      slot(`MF${index + 1}`, 'MF', 'Mitfahrer', 'MF'),
+      slot(`MF${index + 1}`, 'MF', 'Truppmann', 'TM'),
     ),
   ],
 };
