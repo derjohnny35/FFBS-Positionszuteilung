@@ -22,6 +22,7 @@ export function MemberDialog({ member, existing, onSave, onClose }: MemberDialog
   const [qualifications, setQualifications] = useState<readonly Qualification[]>(
     member?.qualifications ?? [],
   );
+  const [inactive, setInactive] = useState(member?.inactive ?? false);
   const [error, setError] = useState<string | null>(null);
 
   const save = () => {
@@ -37,7 +38,7 @@ export function MemberDialog({ member, existing, onSave, onClose }: MemberDialog
       setError('Ein Mitglied mit diesem Namen gibt es bereits.');
       return;
     }
-    onSave(createMember(normalized, qualifications, member?.id));
+    onSave(createMember(normalized, qualifications, member?.id, inactive));
   };
 
   const toggle = (qualification: Qualification, on: boolean) =>
@@ -86,6 +87,14 @@ export function MemberDialog({ member, existing, onSave, onClose }: MemberDialog
           </label>
         ))}
       </div>
+      <label className={styles.qualCheck}>
+        <input
+          type="checkbox"
+          checked={inactive}
+          onChange={(event) => setInactive(event.target.checked)}
+        />
+        <span>Inaktiv – in der Anwesenheit standardmäßig ausblenden</span>
+      </label>
       {error && <FieldError>{error}</FieldError>}
     </Dialog>
   );

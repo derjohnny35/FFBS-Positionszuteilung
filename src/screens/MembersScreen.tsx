@@ -35,6 +35,7 @@ export function MembersScreen() {
   const close = () => setDialog({ kind: 'none' });
   const members = useMemo(() => [...state.members].sort(compareMembersByName), [state.members]);
   const { changesSinceBackup, lastBackupAt } = state.backup;
+  const inactiveCount = members.filter((member) => member.inactive).length;
 
   const toggleQualification = (member: Member, qualification: Qualification) => {
     const has = member.qualifications.includes(qualification);
@@ -43,7 +44,7 @@ export function MembersScreen() {
       : [...member.qualifications, qualification];
     dispatch({
       type: 'members/update',
-      member: createMember(member.name, qualifications, member.id),
+      member: createMember(member.name, qualifications, member.id, member.inactive),
     });
   };
 
@@ -57,7 +58,9 @@ export function MembersScreen() {
                 Mitglieder
               </h1>
               <p className={styles.lead}>
-                {members.length} Mitglieder · gespeichert werden nur Name und Qualifikationen
+                {members.length} Mitglieder
+                {inactiveCount > 0 && ` (davon ${inactiveCount} inaktiv)`} · gespeichert werden nur
+                Name und Qualifikationen
               </p>
             </div>
             <Button variant="primary" icon="plus" onClick={() => setDialog({ kind: 'member' })}>
@@ -87,7 +90,10 @@ export function MembersScreen() {
                 </thead>
                 <tbody>
                   {members.map((member) => (
-                    <tr key={member.id}>
+                    <tr
+                      key={member.id}
+                      className={member.inactive ? styles.inactiveRow : undefined}
+                    >
                       <td>
                         <button
                           type="button"
@@ -96,6 +102,7 @@ export function MembersScreen() {
                           onClick={() => setDialog({ kind: 'member', member })}
                         >
                           {member.name}
+                          {member.inactive && <span className={styles.inactiveBadge}>inaktiv</span>}
                           <Icon name="edit" size={16} />
                         </button>
                       </td>

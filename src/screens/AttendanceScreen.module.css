@@ -210,3 +210,10 @@
   background: var(--color-surface);
   border: 1px solid var(--color-line);
 }
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}

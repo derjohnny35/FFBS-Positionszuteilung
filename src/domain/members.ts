@@ -5,6 +5,8 @@ export interface Member {
   readonly id: string;
   readonly name: string;
   readonly qualifications: readonly Qualification[];
+  /** Inaktive Mitglieder werden in der Anwesenheit standardmäßig ausgeblendet. */
+  readonly inactive: boolean;
 }
 
 /** Entfernt überflüssige Leerzeichen. */
@@ -20,10 +22,11 @@ export function createMember(
   name: string,
   qualifications: Iterable<Qualification>,
   id: string = createId(),
+  inactive = false,
 ): Member {
   const normalized = normalizeName(name);
   if (normalized === '') throw new Error('Der Name darf nicht leer sein.');
-  return { id, name: normalized, qualifications: sortQualifications(qualifications) };
+  return { id, name: normalized, qualifications: sortQualifications(qualifications), inactive };
 }
 
 /** Vergleich für die alphabetische Sortierung nach Namen (deutsche Sortierregeln). */

@@ -5,6 +5,7 @@
  */
 import {
   expectArray,
+  expectBoolean,
   expectOneOf,
   expectRecord,
   expectString,
@@ -43,6 +44,8 @@ export function parseMember(value: unknown): Member {
     expectString(record.name, 'Mitglied.name'),
     parseQualificationList(record.qualifications, 'Mitglied.qualifications'),
     id,
+    // Ältere Daten kennen das Feld nicht: Mitglied gilt dann als aktiv.
+    record.inactive === undefined ? false : expectBoolean(record.inactive, 'Mitglied.inactive'),
   );
 }
 

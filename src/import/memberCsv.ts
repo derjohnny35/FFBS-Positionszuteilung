@@ -188,7 +188,8 @@ export function planMemberImport(
       sortQualifications(current.qualifications).join() ===
       sortQualifications(entry.qualifications).join();
     if (same) unchanged++;
-    else updated.push(createMember(current.name, entry.qualifications, current.id));
+    else
+      updated.push(createMember(current.name, entry.qualifications, current.id, current.inactive));
   }
   return { added, updated, unchanged };
 }

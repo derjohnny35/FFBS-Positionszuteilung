@@ -66,7 +66,7 @@ function MemberTile({ member, onEdit }: { readonly member: Member; readonly onEd
           </div>
         )
       ) : (
-        <span className={styles.absentText}>nicht anwesend</span>
+        <span className={styles.absentText}>nicht anwesend{member.inactive && ' · inaktiv'}</span>
       )}
     </div>
   );
@@ -76,10 +76,16 @@ export function AttendanceScreen({ onOpenMembers }: { readonly onOpenMembers: ()
   const { state, dispatch } = useApp();
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState<Member | null>(null);
+  const [showInactive, setShowInactive] = useState(false);
 
   const members = useMemo(() => [...state.members].sort(compareMembersByName), [state.members]);
-  const visible = members.filter((member) =>
-    member.name.toLocaleLowerCase('de').includes(search.trim().toLocaleLowerCase('de')),
+  const inactiveCount = members.filter((member) => member.inactive).length;
+  const activeCount = members.length - inactiveCount;
+  // Inaktive nur auf Wunsch – oder wenn sie bereits als anwesend markiert sind.
+  const visible = members.filter(
+    (member) =>
+      (!member.inactive || showInactive || state.session.presentIds.includes(member.id)) &&
+      member.name.toLocaleLowerCase('de').includes(search.trim().toLocaleLowerCase('de')),
   );
   const participants = useMemo(() => selectParticipants(state), [state]);
   const presentCount = participants.length;
@@ -141,20 +147,27 @@ export function AttendanceScreen({ onOpenMembers }: { readonly onOpenMembers: ()
                 Wer ist heute da?
               </h1>
               <p className={styles.lead}>
-                Antippen zum An- oder Abmelden. Ausbilder und Beobachter nicht antippen. Über
-                den Stift lassen sich Qualifikationen nur für heute ändern.
+                Antippen zum An- oder Abmelden. Ausbilder und Beobachter nicht antippen. Über den
+                Stift lassen sich Qualifikationen nur für heute ändern.
               </p>
             </div>
-            <label className={styles.search}>
-              <Icon name="search" size={18} />
-              <span className="visually-hidden">Mitglied suchen</span>
-              <input
-                type="search"
-                placeholder="Name suchen"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-              />
-            </label>
+            <div className={styles.tools}>
+              {inactiveCount > 0 && (
+                <Button aria-pressed={showInactive} onClick={() => setShowInactive((v) => !v)}>
+                  {showInactive ? 'Inaktive ausblenden' : `Inaktive anzeigen (${inactiveCount})`}
+                </Button>
+              )}
+              <label className={styles.search}>
+                <Icon name="search" size={18} />
+                <span className="visually-hidden">Mitglied suchen</span>
+                <input
+                  type="search"
+                  placeholder="Name suchen"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                />
+              </label>
+            </div>
           </div>
           <div className={styles.grid}>
             {visible.map((member) => (
@@ -166,7 +179,7 @@ export function AttendanceScreen({ onOpenMembers }: { readonly onOpenMembers: ()
         <aside className={styles.aside}>
           <Card title="Anwesend">
             <span className={styles.count}>
-              {presentCount} <span className={styles.countOf}>von {members.length}</span>
+              {presentCount} <span className={styles.countOf}>von {activeCount}</span>
             </span>
           </Card>
           <Card title="Heute verfügbar">

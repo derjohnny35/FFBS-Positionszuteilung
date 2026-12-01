@@ -62,6 +62,32 @@ describe('App', () => {
     expect(screen.getByRole('heading', { name: 'Wer ist heute da?' })).toBeInTheDocument();
   });
 
+  it('blendet inaktive Mitglieder in der Anwesenheit aus', async () => {
+    const { user, storage } = renderApp([
+      createMember('Anna', ['GF'], 'a'),
+      createMember('Bernd', ['MA'], 'b', true),
+    ]);
+    expect(screen.queryByRole('button', { name: 'Bernd' })).toBeNull();
+    expect(screen.getByText('von 1')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Inaktive anzeigen (1)' }));
+    await user.click(screen.getByRole('button', { name: 'Bernd' }));
+    await user.click(screen.getByRole('button', { name: 'Inaktive ausblenden' }));
+    // Bereits anwesende Inaktive bleiben sichtbar.
+    expect(screen.getByRole('button', { name: 'Bernd' })).toBeInTheDocument();
+    expect(loadState(storage).state.session.presentIds).toEqual(['b']);
+  });
+
+  it('markiert ein Mitglied in den Stammdaten als inaktiv', async () => {
+    const { user, storage } = renderApp([createMember('Anna', ['GF'], 'a')]);
+    await user.click(screen.getByRole('button', { name: 'Stammdaten' }));
+    await user.click(screen.getByRole('button', { name: 'Anna bearbeiten' }));
+    await user.click(screen.getByRole('checkbox', { name: /Inaktiv/ }));
+    await user.click(screen.getByRole('button', { name: 'Speichern' }));
+    expect(loadState(storage).state.members[0]?.inactive).toBe(true);
+    expect(screen.getByText('inaktiv')).toBeInTheDocument();
+  });
+
   it('verhindert doppelte Namen', async () => {
     const { user } = renderApp([createMember('Anna', [], 'a')]);
     await user.click(screen.getByRole('button', { name: 'Stammdaten' }));

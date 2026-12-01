@@ -90,4 +90,10 @@ describe('planMemberImport', () => {
     expect(plan.added).toEqual([createMember('Carl', [], 'neu1')]);
     expect(plan.unchanged).toBe(1);
   });
+
+  it('behält das Inaktiv-Merkmal bei geänderten Mitgliedern', () => {
+    const existing = [createMember('Anna', ['GF'], 'a', true)];
+    const plan = planMemberImport(existing, [{ name: 'Anna', qualifications: ['TF'] }]);
+    expect(plan.updated).toEqual([createMember('Anna', ['TF'], 'a', true)]);
+  });
 });
