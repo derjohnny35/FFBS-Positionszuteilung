@@ -6,7 +6,7 @@ import { Dialog } from '../../components/Dialog';
 import type { VehicleResult } from '../../domain/allocation';
 import { seatGaps, vehicleNotices } from '../../domain/notices';
 import { indexParticipants } from '../../domain/participants';
-import { formatQualificationList, sortQualifications } from '../../domain/qualifications';
+import { formatQualificationList } from '../../domain/qualifications';
 import {
   moveToUnassigned,
   sameRef,
@@ -19,6 +19,7 @@ import { getCrew, getSlot, getVehicle, minimumCrew } from '../../domain/vehicles
 import { classNames } from '../../lib/classNames';
 import { selectParticipants } from '../../state/draw';
 import styles from '../ResultScreen.module.css';
+import { formatQualifications } from './formatQualifications';
 import { Legend, SeatButton } from './SeatButton';
 
 interface PendingSwap {
@@ -40,7 +41,7 @@ export function VehicleResultView({ result }: { readonly result: VehicleResult }
 
   const nameOf = (memberId: string) => participants.get(memberId)?.name ?? 'Unbekannte Person';
   const qualificationsOf = (memberId: string) =>
-    sortQualifications(participants.get(memberId)?.qualifications ?? []).join(' ');
+    formatQualifications(participants.get(memberId), state.session.qualificationsToday[memberId]);
 
   const update = (next: VehicleResult) => dispatch({ type: 'result/update', result: next });
 

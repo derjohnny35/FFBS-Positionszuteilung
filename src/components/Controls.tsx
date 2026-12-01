@@ -81,17 +81,27 @@ export function SegmentedControl<T extends string | number>({
   );
 }
 
+/** `off`: heute nicht tauglich; `added`: heute zusätzlich (z. B. Praxis vor dem Lehrgang). */
+export type ChipState = 'normal' | 'off' | 'added';
+
 export function QualificationChip({
   code,
-  off = false,
+  state = 'normal',
 }: {
   readonly code: string;
-  readonly off?: boolean;
+  readonly state?: ChipState;
 }) {
   return (
-    <span className={classNames(styles.chip, off && styles.chipOff)}>
+    <span
+      className={classNames(
+        styles.chip,
+        state === 'off' && styles.chipOff,
+        state === 'added' && styles.chipAdded,
+      )}
+    >
       <span className={styles.chipCode}>{code}</span>
-      {off && <span>heute nicht tauglich</span>}
+      {state === 'off' && <span>heute nicht</span>}
+      {state === 'added' && <span>heute</span>}
     </span>
   );
 }

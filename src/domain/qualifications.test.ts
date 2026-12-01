@@ -20,6 +20,11 @@ describe('Qualifikationen', () => {
     expect([...effectiveQualifications(['ZF'], ['GF'])]).toEqual(['ZF']);
   });
 
+  it('heute zusätzliche Qualifikationen zählen mit, eingeschlossene auch', () => {
+    expect([...effectiveQualifications(['TF'], [], ['MA'])].sort()).toEqual(['MA', 'TF']);
+    expect([...effectiveQualifications([], [], ['ZF'])].sort()).toEqual(['GF', 'ZF']);
+  });
+
   it('ein abgeschalteter ZF schließt heute kein GF ein', () => {
     expect([...effectiveQualifications(['ZF', 'TF'], ['ZF'])]).toEqual(['TF']);
     expect([...effectiveQualifications(['ZF', 'GF'], ['ZF'])]).toEqual(['GF']);

@@ -178,23 +178,41 @@ describe('App', () => {
     for (const group of groups) expect(within(group).getAllByRole('button')).toHaveLength(3);
   });
 
-  it('schaltet eine Qualifikation für heute ab', async () => {
+  it('ändert Qualifikationen für heute über den Stift-Dialog', async () => {
     const { user, storage } = renderApp(staffel);
+    // Ohne Anwesenheit gibt es keinen Stift.
+    expect(screen.queryByRole('button', { name: /Qualifikationen von Dirk/ })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Dirk' }));
-    const chip = screen.getByRole('button', {
-      name: /Atemschutzgeräteträger: Dirk heute tauglich/,
+
+    // Die Chips sind nicht antippbar.
+    const tile = screen.getByRole('button', { name: 'Dirk' }).closest('div')?.parentElement;
+    if (!tile) throw new Error('Kachel fehlt');
+    expect(within(tile).getByText('AGT').closest('button')).toBeNull();
+
+    await user.click(
+      screen.getByRole('button', { name: 'Qualifikationen von Dirk für heute ändern' }),
+    );
+    const dialog = screen.getByRole('dialog', { name: 'Dirk: Qualifikationen heute' });
+    await user.click(within(dialog).getByRole('switch', { name: 'AGT – Atemschutzgeräteträger' }));
+    await user.click(within(dialog).getByRole('switch', { name: 'TF – Truppführer' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Übernehmen' }));
+
+    expect(loadState(storage).state.session.qualificationsToday).toEqual({
+      d: { added: ['TF'], removed: ['AGT'] },
     });
-    await user.click(chip);
-    expect(screen.getByText('heute nicht tauglich')).toBeInTheDocument();
-    expect(loadState(storage).state.session.disabledToday).toEqual({ d: ['AGT'] });
-    // Der Tipp auf den Chip ändert die Anwesenheit nicht.
+    expect(within(tile).getByText('heute nicht')).toBeInTheDocument();
+    expect(within(tile).getByText('heute')).toBeInTheDocument();
+    // Stammdaten und Anwesenheit bleiben unverändert.
+    expect(loadState(storage).state.members.find((m) => m.id === 'd')?.qualifications).toEqual([
+      'AGT',
+    ]);
     expect(loadState(storage).state.session.presentIds).toEqual(['d']);
   });
 
   it('meldet über die ganze Kachel an und ab', async () => {
     const { user, storage } = renderApp(staffel);
     const tileOf = (name: string): HTMLElement => {
-      const tile = screen.getByRole('button', { name }).parentElement;
+      const tile = screen.getByRole('button', { name }).parentElement?.parentElement;
       if (!tile) throw new Error(`Kachel fehlt: ${name}`);
       return tile;
     };

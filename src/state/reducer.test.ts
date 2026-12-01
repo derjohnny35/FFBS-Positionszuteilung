@@ -54,7 +54,11 @@ describe('reducer', () => {
     let state = apply(
       withMembers,
       { type: 'attendance/toggle', memberId: 'a' },
-      { type: 'attendance/toggleQualification', memberId: 'a', qualification: 'AGT' },
+      {
+        type: 'attendance/setQualificationsToday',
+        memberId: 'a',
+        change: { added: [], removed: ['AGT'] },
+      },
     );
     state = apply(state, {
       type: 'config/set',
@@ -64,23 +68,29 @@ describe('reducer', () => {
         slotId: 'GF',
       }),
     });
-    expect(state.session.disabledToday).toEqual({ a: ['AGT'] });
+    expect(state.session.qualificationsToday).toEqual({ a: { added: [], removed: ['AGT'] } });
     expect(state.session.config.preAssignments).toHaveLength(1);
 
     state = apply(state, { type: 'attendance/toggle', memberId: 'a' });
-    expect(state.session.disabledToday).toEqual({});
+    expect(state.session.qualificationsToday).toEqual({});
     expect(state.session.config.preAssignments).toEqual([]);
   });
 
-  it('schaltet eine Qualifikation für heute aus und wieder ein', () => {
-    const toggle: Action = {
-      type: 'attendance/toggleQualification',
+  it('ändert Qualifikationen nur für heute und nur bei Anwesenden', () => {
+    const change = { added: ['MA' as const], removed: ['GF' as const] };
+    const set: Action = { type: 'attendance/setQualificationsToday', memberId: 'a', change };
+    expect(apply(withMembers, set)).toBe(withMembers);
+
+    const present = apply(withMembers, { type: 'attendance/toggle', memberId: 'a' }, set);
+    expect(present.session.qualificationsToday).toEqual({ a: change });
+    expect(present.members[0]?.qualifications).toEqual(['GF', 'AGT']);
+
+    const reset = apply(present, {
+      type: 'attendance/setQualificationsToday',
       memberId: 'a',
-      qualification: 'GF',
-    };
-    const off = apply(withMembers, toggle);
-    expect(off.session.disabledToday).toEqual({ a: ['GF'] });
-    expect(apply(off, toggle).session.disabledToday).toEqual({});
+      change: { added: [], removed: [] },
+    });
+    expect(reset.session.qualificationsToday).toEqual({});
   });
 
   it('Vorab-Zuteilungen nur für Anwesende', () => {

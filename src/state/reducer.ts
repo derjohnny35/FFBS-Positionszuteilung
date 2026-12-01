@@ -1,6 +1,6 @@
 import { keepPreAssignmentsFor, type ExerciseConfig } from '../domain/exercise';
 import type { Member } from '../domain/members';
-import type { Qualification } from '../domain/qualifications';
+import { isNoChange, type TodayChange } from '../domain/participants';
 import type { AllocationResult } from '../domain/result';
 import { createSession, type AppState, type Session, type Step } from './appState';
 
@@ -17,10 +17,11 @@ export type Action =
   | { readonly type: 'session/goto'; readonly step: Step }
   | { readonly type: 'attendance/toggle'; readonly memberId: string }
   | { readonly type: 'attendance/clear' }
+  /** Qualifikationen einer anwesenden Person nur für heute ändern. */
   | {
-      readonly type: 'attendance/toggleQualification';
+      readonly type: 'attendance/setQualificationsToday';
       readonly memberId: string;
-      readonly qualification: Qualification;
+      readonly change: TodayChange;
     }
   | { readonly type: 'config/set'; readonly config: ExerciseConfig }
   /** Neue Losung. */
@@ -65,12 +66,12 @@ function resultContains(result: AllocationResult | null, memberId: string): bool
 
 function withoutMemberInSession(session: Session, memberId: string): Session {
   const presentIds = session.presentIds.filter((id) => id !== memberId);
-  const { [memberId]: _removed, ...disabledToday } = session.disabledToday;
+  const { [memberId]: _removed, ...qualificationsToday } = session.qualificationsToday;
   const dropResult = resultContains(session.result, memberId);
   return withValidStep({
     ...session,
     presentIds,
-    disabledToday,
+    qualificationsToday,
     config: keepPreAssignmentsFor(session.config, new Set(presentIds)),
     result: dropResult ? null : session.result,
     resultConfirmed: dropResult ? false : session.resultConfirmed,
@@ -140,19 +141,18 @@ export function reducer(state: AppState, action: Action): AppState {
       return withSession(state, {
         ...session,
         presentIds: [],
-        disabledToday: {},
+        qualificationsToday: {},
         config: keepPreAssignmentsFor(session.config, new Set()),
       });
 
-    case 'attendance/toggleQualification': {
-      const current = session.disabledToday[action.memberId] ?? [];
-      const next = current.includes(action.qualification)
-        ? current.filter((q) => q !== action.qualification)
-        : [...current, action.qualification];
-      const { [action.memberId]: _previous, ...others } = session.disabledToday;
+    case 'attendance/setQualificationsToday': {
+      if (!session.presentIds.includes(action.memberId)) return state;
+      const { [action.memberId]: _previous, ...others } = session.qualificationsToday;
       return withSession(state, {
         ...session,
-        disabledToday: next.length > 0 ? { ...others, [action.memberId]: next } : others,
+        qualificationsToday: isNoChange(action.change)
+          ? others
+          : { ...others, [action.memberId]: action.change },
       });
     }
 

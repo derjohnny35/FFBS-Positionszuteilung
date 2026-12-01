@@ -7,7 +7,11 @@ import type { AppState } from './appState';
 
 /** Anwesende mit ihren heute einsetzbaren Qualifikationen. */
 export function selectParticipants(state: AppState): Participant[] {
-  return buildParticipants(state.members, state.session.presentIds, state.session.disabledToday);
+  return buildParticipants(
+    state.members,
+    state.session.presentIds,
+    state.session.qualificationsToday,
+  );
 }
 
 /** Führt die Losung für die aktuelle Übung aus (Fahrzeug- oder Gruppen-Modus). */

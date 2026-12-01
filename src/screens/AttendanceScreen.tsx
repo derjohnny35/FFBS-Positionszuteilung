@@ -2,61 +2,67 @@ import { useMemo, useState } from 'react';
 import { FooterGroup, ScreenBody } from '../app/Layout';
 import { useApp } from '../app/appContext';
 import { Button } from '../components/Button';
-import { Banner, Card, QualificationChip } from '../components/Controls';
+import { Banner, Card, QualificationChip, type ChipState } from '../components/Controls';
 import { Icon } from '../components/Icon';
 import { activeSelections } from '../domain/exercise';
 import { compareMembersByName, type Member } from '../domain/members';
-import { QUALIFICATION_LABELS, QUALIFICATIONS } from '../domain/qualifications';
+import { NO_CHANGE } from '../domain/participants';
+import { QUALIFICATION_LABELS, QUALIFICATIONS, type Qualification } from '../domain/qualifications';
 import { getVehicle } from '../domain/vehicles';
 import { classNames } from '../lib/classNames';
 import { selectParticipants } from '../state/draw';
 import styles from './AttendanceScreen.module.css';
+import { QualificationsTodayDialog } from './attendance/QualificationsTodayDialog';
 
-function MemberTile({ member }: { readonly member: Member }) {
+function MemberTile({ member, onEdit }: { readonly member: Member; readonly onEdit: () => void }) {
   const { state, dispatch } = useApp();
   const present = state.session.presentIds.includes(member.id);
-  const disabled = state.session.disabledToday[member.id] ?? [];
+  const change = state.session.qualificationsToday[member.id] ?? NO_CHANGE;
   const toggle = () => dispatch({ type: 'attendance/toggle', memberId: member.id });
+
+  const chips = QUALIFICATIONS.flatMap(
+    (qualification): { code: Qualification; chip: ChipState }[] => {
+      if (change.added.includes(qualification)) return [{ code: qualification, chip: 'added' }];
+      if (!member.qualifications.includes(qualification)) return [];
+      return [
+        { code: qualification, chip: change.removed.includes(qualification) ? 'off' : 'normal' },
+      ];
+    },
+  );
 
   return (
     // Die ganze Kachel ist antippbar. Für Tastatur und Screenreader bleibt der Button das
-    // Bedienelement; Tipps auf die Qualifikations-Chips (eigene Buttons) schalten nur diese um.
+    // Bedienelement; der Stift öffnet die Qualifikationen für heute.
     <div
       className={classNames(styles.tile, present && styles.present)}
       onClick={(event) => {
         if (!(event.target as HTMLElement).closest('button')) toggle();
       }}
     >
-      <button type="button" className={styles.toggle} aria-pressed={present} onClick={toggle}>
-        <span className={styles.checkCircle}>
-          {present && <Icon name="check" size={16} strokeWidth={3} />}
-        </span>
-        <span className={styles.name}>{member.name}</span>
-      </button>
+      <div className={styles.tileRow}>
+        <button type="button" className={styles.toggle} aria-pressed={present} onClick={toggle}>
+          <span className={styles.checkCircle}>
+            {present && <Icon name="check" size={16} strokeWidth={3} />}
+          </span>
+          <span className={styles.name}>{member.name}</span>
+        </button>
+        {present && (
+          <button
+            type="button"
+            className={styles.editButton}
+            aria-label={`Qualifikationen von ${member.name} für heute ändern`}
+            onClick={onEdit}
+          >
+            <Icon name="edit" size={18} />
+          </button>
+        )}
+      </div>
       {present ? (
-        member.qualifications.length > 0 && (
+        chips.length > 0 && (
           <div className={styles.chips}>
-            {member.qualifications.map((qualification) => {
-              const off = disabled.includes(qualification);
-              return (
-                <button
-                  key={qualification}
-                  type="button"
-                  className={styles.chipButton}
-                  aria-pressed={!off}
-                  aria-label={`${QUALIFICATION_LABELS[qualification]}: ${member.name} heute ${off ? 'nicht tauglich' : 'tauglich'}`}
-                  onClick={() =>
-                    dispatch({
-                      type: 'attendance/toggleQualification',
-                      memberId: member.id,
-                      qualification,
-                    })
-                  }
-                >
-                  <QualificationChip code={qualification} off={off} />
-                </button>
-              );
-            })}
+            {chips.map(({ code, chip }) => (
+              <QualificationChip key={code} code={code} state={chip} />
+            ))}
           </div>
         )
       ) : (
@@ -69,6 +75,7 @@ function MemberTile({ member }: { readonly member: Member }) {
 export function AttendanceScreen({ onOpenMembers }: { readonly onOpenMembers: () => void }) {
   const { state, dispatch } = useApp();
   const [search, setSearch] = useState('');
+  const [editing, setEditing] = useState<Member | null>(null);
 
   const members = useMemo(() => [...state.members].sort(compareMembersByName), [state.members]);
   const visible = members.filter((member) =>
@@ -134,8 +141,8 @@ export function AttendanceScreen({ onOpenMembers }: { readonly onOpenMembers: ()
                 Wer ist heute da?
               </h1>
               <p className={styles.lead}>
-                Antippen zum An- oder Abmelden. Ausbilder und Beobachter nicht antippen.
-                Qualifikation antippen, wenn jemand heute nicht tauglich ist.
+                Antippen zum An- oder Abmelden. Ausbilder und Beobachter nicht antippen. Über
+                den Stift lassen sich Qualifikationen nur für heute ändern.
               </p>
             </div>
             <label className={styles.search}>
@@ -151,7 +158,7 @@ export function AttendanceScreen({ onOpenMembers }: { readonly onOpenMembers: ()
           </div>
           <div className={styles.grid}>
             {visible.map((member) => (
-              <MemberTile key={member.id} member={member} />
+              <MemberTile key={member.id} member={member} onEdit={() => setEditing(member)} />
             ))}
           </div>
         </section>
@@ -182,6 +189,17 @@ export function AttendanceScreen({ onOpenMembers }: { readonly onOpenMembers: ()
           )}
         </aside>
       </div>
+      {editing && (
+        <QualificationsTodayDialog
+          member={editing}
+          change={state.session.qualificationsToday[editing.id] ?? NO_CHANGE}
+          onClose={() => setEditing(null)}
+          onSave={(change) => {
+            dispatch({ type: 'attendance/setQualificationsToday', memberId: editing.id, change });
+            setEditing(null);
+          }}
+        />
+      )}
     </ScreenBody>
   );
 }

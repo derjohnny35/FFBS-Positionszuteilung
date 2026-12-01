@@ -132,11 +132,30 @@
   padding-left: 40px;
 }
 
-.chipButton {
-  min-height: 30px;
+.tileRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.tileRow .toggle {
+  flex: 1;
+  min-width: 0;
+}
+
+.editButton {
+  width: var(--touch);
+  height: var(--touch);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: -6px -6px -6px 0;
   padding: 0;
-  border: 0;
-  background: transparent;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-m);
+  background: var(--color-surface-muted);
+  color: var(--color-ink-soft);
 }
 
 .absentText {

@@ -1,6 +1,11 @@
 import { defaultExerciseConfig, type ExerciseConfig } from '../domain/exercise';
 import type { Member } from '../domain/members';
-import type { DisabledToday } from '../domain/participants';
+import {
+  isNoChange,
+  todayChange,
+  type QualificationsToday,
+  type TodayChange,
+} from '../domain/participants';
 import { isQualification, type Qualification } from '../domain/qualifications';
 import type { AllocationResult } from '../domain/result';
 import { parseAllocationResult, parseMembers, repairExerciseConfig } from '../domain/serialization';
@@ -12,7 +17,8 @@ export type Step = 'attendance' | 'exercise' | 'result';
 export interface Session {
   readonly step: Step;
   readonly presentIds: readonly string[];
-  readonly disabledToday: DisabledToday;
+  /** Für heute abweichende Qualifikationen (nicht tauglich bzw. zusätzlich zum Üben). */
+  readonly qualificationsToday: QualificationsToday;
   readonly config: ExerciseConfig;
   readonly result: AllocationResult | null;
   /** Übernommene Einteilung (bleibt bis zur nächsten Losung angezeigt). */
@@ -37,7 +43,7 @@ export function createSession(config: ExerciseConfig = defaultExerciseConfig()):
   return {
     step: 'attendance',
     presentIds: [],
-    disabledToday: {},
+    qualificationsToday: {},
     config,
     result: null,
     resultConfirmed: false,
@@ -66,8 +72,41 @@ function parseResultOrNull(value: unknown): AllocationResult | null {
   }
 }
 
-function repairSession(value: unknown, memberIds: ReadonlySet<string>): Session {
+function qualificationList(value: unknown): Qualification[] {
+  return Array.isArray(value)
+    ? value.filter(
+        (entry): entry is Qualification => typeof entry === 'string' && isQualification(entry),
+      )
+    : [];
+}
+
+/**
+ * Liest die Abweichungen für heute. Ältere Daten speicherten nur abgeschaltete
+ * Qualifikationen als `disabledToday` (memberId → Qualifikationen).
+ */
+function repairQualificationsToday(
+  session: Record<string, unknown>,
+  members: readonly Member[],
+): QualificationsToday {
+  const result: Record<string, TodayChange> = {};
+  const stored = isRecord(session.qualificationsToday) ? session.qualificationsToday : {};
+  const legacy = isRecord(session.disabledToday) ? session.disabledToday : {};
+  for (const member of members) {
+    const entry = stored[member.id];
+    const removed = isRecord(entry)
+      ? qualificationList(entry.removed)
+      : qualificationList(legacy[member.id]);
+    const added = isRecord(entry) ? qualificationList(entry.added) : [];
+    const wanted = [...member.qualifications.filter((q) => !removed.includes(q)), ...added];
+    const change = todayChange(member.qualifications, wanted);
+    if (!isNoChange(change)) result[member.id] = change;
+  }
+  return result;
+}
+
+function repairSession(value: unknown, members: readonly Member[]): Session {
   if (!isRecord(value)) return createSession();
+  const memberIds = new Set(members.map((member) => member.id));
   const step: Step =
     value.step === 'exercise' || value.step === 'result' ? value.step : 'attendance';
   const presentIds = Array.isArray(value.presentIds)
@@ -79,17 +118,6 @@ function repairSession(value: unknown, memberIds: ReadonlySet<string>): Session 
         ),
       ]
     : [];
-
-  const disabledToday: Record<string, Qualification[]> = {};
-  if (isRecord(value.disabledToday)) {
-    for (const [memberId, list] of Object.entries(value.disabledToday)) {
-      if (!memberIds.has(memberId) || !Array.isArray(list)) continue;
-      const qualifications = list.filter(
-        (entry): entry is Qualification => typeof entry === 'string' && isQualification(entry),
-      );
-      if (qualifications.length > 0) disabledToday[memberId] = qualifications;
-    }
-  }
 
   const config = repairExerciseConfig(value.config);
   const present = new Set(presentIds);
@@ -103,7 +131,7 @@ function repairSession(value: unknown, memberIds: ReadonlySet<string>): Session 
   return {
     step: result === null && step === 'result' ? 'exercise' : step,
     presentIds,
-    disabledToday,
+    qualificationsToday: repairQualificationsToday(value, members),
     config: cleanedConfig,
     result,
     resultConfirmed: result !== null && value.resultConfirmed === true,
@@ -131,6 +159,6 @@ export function parseState(json: string): AppState {
           ? Math.floor(backup.changesSinceBackup)
           : 0,
     },
-    session: repairSession(record.session, new Set(members.map((member) => member.id))),
+    session: repairSession(record.session, members),
   };
 }

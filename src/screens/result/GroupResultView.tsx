@@ -11,9 +11,9 @@ import {
 import { compareMembersByName } from '../../domain/members';
 import { indexParticipants } from '../../domain/participants';
 import { createSecureRandom } from '../../domain/random';
-import { sortQualifications } from '../../domain/qualifications';
 import { drawAllocation, selectParticipants } from '../../state/draw';
 import styles from '../ResultScreen.module.css';
+import { formatQualifications } from './formatQualifications';
 import { SeatButton } from './SeatButton';
 
 export function GroupResultView({ result }: { readonly result: GroupResult }) {
@@ -87,9 +87,10 @@ export function GroupResultView({ result }: { readonly result: GroupResult }) {
                   <li key={member.memberId}>
                     <SeatButton
                       name={nameOf(member.memberId)}
-                      qualifications={sortQualifications(
-                        participants.get(member.memberId)?.qualifications ?? [],
-                      ).join(' ')}
+                      qualifications={formatQualifications(
+                        participants.get(member.memberId),
+                        state.session.qualificationsToday[member.memberId],
+                      )}
                       selected={selected === member.memberId}
                       accessibleLabel={`Gruppe ${index + 1}: ${nameOf(member.memberId)}`}
                       onClick={() => tap(member.memberId)}

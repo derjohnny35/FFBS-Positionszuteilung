@@ -26,7 +26,7 @@ function sampleState(): AppState {
     session: {
       step: 'result',
       presentIds: ['a', 'b', 'c'],
-      disabledToday: { a: ['AGT'] },
+      qualificationsToday: { a: { added: [], removed: ['AGT'] } },
       config,
       result: allocateVehicles({ participants, config, random: createSeededRandom(1) }),
       resultConfirmed: true,
@@ -97,6 +97,27 @@ describe('Speicherung', () => {
     expect(state.session.result).toBeNull();
     expect(state.session.step).toBe('exercise');
     expect(state.session.resultConfirmed).toBe(false);
+  });
+
+  it('übernimmt abgeschaltete Qualifikationen aus dem alten Format', () => {
+    const raw = JSON.parse(serializeState(sampleState())) as { session: Record<string, unknown> };
+    delete raw.session.qualificationsToday;
+    raw.session.disabledToday = { a: ['AGT', 'MA'], unbekannt: ['GF'] };
+    // MA ist bei Anna nicht erfasst und wird daher ignoriert.
+    expect(parseState(JSON.stringify(raw)).session.qualificationsToday).toEqual({
+      a: { added: [], removed: ['AGT'] },
+    });
+  });
+
+  it('bereinigt heutige Abweichungen gegen die Stammdaten', () => {
+    const raw = JSON.parse(serializeState(sampleState())) as { session: Record<string, unknown> };
+    raw.session.qualificationsToday = {
+      a: { added: ['GF', 'MA', 'XYZ'], removed: [] },
+      c: { added: [], removed: ['TF'] },
+    };
+    expect(parseState(JSON.stringify(raw)).session.qualificationsToday).toEqual({
+      a: { added: ['MA'], removed: [] },
+    });
   });
 
   it('übernimmt Ergebnisse im alten Format und ergänzt fehlende Plätze', () => {

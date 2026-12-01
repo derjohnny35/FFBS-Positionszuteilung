@@ -39,17 +39,18 @@ export function withImpliedQualifications(
 }
 
 /**
- * Qualifikationen, die eine Person heute einsetzen kann: eigene plus eingeschlossene,
- * abzüglich der für heute abgeschalteten (z. B. „AGT heute nicht tauglich“).
+ * Qualifikationen, die eine Person heute einsetzen kann: eigene und heute zusätzliche plus
+ * eingeschlossene, abzüglich der für heute abgeschalteten (z. B. „AGT heute nicht tauglich“).
  * Eine abgeschaltete Qualifikation schließt auch nichts mehr ein (ZF heute nicht → kein GF,
  * außer GF ist selbst erfasst).
  */
 export function effectiveQualifications(
   own: Iterable<Qualification>,
   disabledToday: Iterable<Qualification> = [],
+  addedToday: Iterable<Qualification> = [],
 ): Set<Qualification> {
   const disabled = new Set(disabledToday);
-  const result = withImpliedQualifications([...own].filter((q) => !disabled.has(q)));
+  const result = withImpliedQualifications([...own, ...addedToday].filter((q) => !disabled.has(q)));
   for (const qualification of disabled) result.delete(qualification);
   return result;
 }

@@ -17,7 +17,7 @@ function stateWith(mode: 'vehicles' | 'groups'): AppState {
     session: {
       ...initial.session,
       presentIds: ['a', 'b'],
-      disabledToday: { a: ['AGT'] },
+      qualificationsToday: { a: { added: [], removed: ['AGT'] } },
       config: { ...initial.session.config, mode, groupCount: 2 },
     },
   };
