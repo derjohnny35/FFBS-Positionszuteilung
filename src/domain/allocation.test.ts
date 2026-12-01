@@ -19,6 +19,15 @@ import { createSeededRandom } from './random';
 import { people, person } from './testing';
 import { getCrew, getSlot, getVehicle, MTW_SEATS } from './vehicles';
 
+/**
+ * Grundkonfiguration der Tests: Standard, aber Wassertrupp ohne AGT-Pflicht, damit die
+ * Szenarien unabhängig vom jeweiligen App-Standard nachvollziehbar bleiben.
+ */
+function baseConfig(): ExerciseConfig {
+  const config = defaultExerciseConfig();
+  return { ...config, matrix: setAgtRequired(config.matrix, 'waterTeam', false) };
+}
+
 function allocate(participants: Participant[], config: ExerciseConfig, seed = 1): VehicleResult {
   return allocateVehicles({ participants, config, random: createSeededRandom(seed) });
 }
@@ -113,7 +122,7 @@ describe('allocateVehicles', () => {
       ...people('tf', 2, 'TF'),
       ...people('m', 3),
     ];
-    const config = setVehicleActive(defaultExerciseConfig(), 'LF10', false);
+    const config = setVehicleActive(baseConfig(), 'LF10', false);
     const result = allocate(team, config);
     expectValid(result, team, config);
     expect(crewOf(result, 'HLF20')).toBe('gruppe');
@@ -126,7 +135,7 @@ describe('allocateVehicles', () => {
 
   it('verkleinert das zweite Fahrzeug zur Staffel (Beispiel aus den Skizzen)', () => {
     const team = sketchTeam();
-    const config = defaultExerciseConfig();
+    const config = baseConfig();
     for (let seed = 0; seed < 20; seed++) {
       const result = allocate(team, config, seed);
       expectValid(result, team, config);
@@ -142,7 +151,7 @@ describe('allocateVehicles', () => {
       ...people('gf', 2, 'GF TF AGT'),
       ...people('x', 12, 'TF AGT'),
     ];
-    const config = defaultExerciseConfig();
+    const config = baseConfig();
     for (let seed = 0; seed < 20; seed++) {
       const result = allocate(team, config, seed);
       expectValid(result, team, config);
@@ -153,7 +162,7 @@ describe('allocateVehicles', () => {
 
   it('besetzt bei Mangel zuerst die wichtigsten Positionen', () => {
     const team = [person('gf', 'GF'), person('ma', 'MA'), person('m')];
-    const config = setVehicleActive(defaultExerciseConfig(), 'LF10', false);
+    const config = setVehicleActive(baseConfig(), 'LF10', false);
     const result = allocate(team, config);
     expectValid(result, team, config);
     expect(crewOf(result, 'HLF20')).toBeNull();
@@ -175,11 +184,7 @@ describe('allocateVehicles', () => {
       ...people('agt', 2, 'AGT'),
       ...people('m', 2),
     ];
-    const base = setVehicleCrew(
-      setVehicleActive(defaultExerciseConfig(), 'LF10', false),
-      'HLF20',
-      'staffel',
-    );
+    const base = setVehicleCrew(setVehicleActive(baseConfig(), 'LF10', false), 'HLF20', 'staffel');
 
     const allowed = { ...base, emergency: { truppmannOnTf: true, nonAgtOnAgt: false } };
     const withEmergency = allocate(team, allowed);
@@ -205,11 +210,7 @@ describe('allocateVehicles', () => {
       ...people('agt', 2, 'AGT'),
       person('nix'),
     ];
-    let config = setVehicleCrew(
-      setVehicleActive(defaultExerciseConfig(), 'LF10', false),
-      'HLF20',
-      'staffel',
-    );
+    let config = setVehicleCrew(setVehicleActive(baseConfig(), 'LF10', false), 'HLF20', 'staffel');
     config = { ...config, emergency: { truppmannOnTf: true, nonAgtOnAgt: true } };
     for (let seed = 0; seed < 30; seed++) {
       const result = allocate(team, config, seed);
@@ -223,7 +224,7 @@ describe('allocateVehicles', () => {
   it('besetzt GF und MA nie notweise', () => {
     const team = people('m', 10, 'TF AGT');
     const config = {
-      ...setVehicleActive(defaultExerciseConfig(), 'LF10', false),
+      ...setVehicleActive(baseConfig(), 'LF10', false),
       emergency: { truppmannOnTf: true, nonAgtOnAgt: true },
     };
     const result = allocate(team, config);
@@ -234,7 +235,7 @@ describe('allocateVehicles', () => {
 
   it('übernimmt Vorab-Zuteilungen, auch ohne passende Qualifikation', () => {
     const team = sketchTeam();
-    let config = addPreAssignment(defaultExerciseConfig(), {
+    let config = addPreAssignment(baseConfig(), {
       memberId: 'Lea',
       vehicleId: 'HLF20',
       slotId: 'ATM',
@@ -251,7 +252,7 @@ describe('allocateVehicles', () => {
 
   it('behält die gewählte Besetzung, wenn eine Vorab-Zuteilung nur darin existiert', () => {
     const team = [person('gf', 'GF'), person('ma', 'MA'), person('me')];
-    const config = addPreAssignment(setVehicleActive(defaultExerciseConfig(), 'LF10', false), {
+    const config = addPreAssignment(setVehicleActive(baseConfig(), 'LF10', false), {
       memberId: 'me',
       vehicleId: 'HLF20',
       slotId: 'ME',
@@ -269,7 +270,7 @@ describe('allocateVehicles', () => {
       ...people('m', 13),
     ];
     const config = setVehicleActive(
-      setVehicleCrew(setVehicleActive(defaultExerciseConfig(), 'LF10', false), 'HLF20', 'staffel'),
+      setVehicleCrew(setVehicleActive(baseConfig(), 'LF10', false), 'HLF20', 'staffel'),
       'MTW',
       true,
     );
@@ -284,7 +285,7 @@ describe('allocateVehicles', () => {
     // Für eine zweite Gruppe fehlen Truppführer. Statt Staffel + 3 Personen ohne Position
     // wird das LF 10 Gruppe mit Truppleuten auf TF-Positionen.
     const team = [...sketchTeam(), ...people('extra', 4)];
-    const config = defaultExerciseConfig();
+    const config = baseConfig();
     const result = allocate(team, config);
     expectValid(result, team, config);
     expect(crewOf(result, 'LF10')).toBe('gruppe');
@@ -313,7 +314,7 @@ describe('allocateVehicles', () => {
       person('tf', 'TF'),
       ...people('m', 3),
     ];
-    const config = setVehicleActive(defaultExerciseConfig(), 'LF10', false);
+    const config = setVehicleActive(baseConfig(), 'LF10', false);
     for (let seed = 0; seed < 20; seed++) {
       const result = allocate(team, config, seed);
       expectValid(result, team, config);
@@ -334,7 +335,7 @@ describe('allocateVehicles', () => {
       ...people('m', 4),
     ];
     const config = {
-      ...setVehicleActive(setVehicleActive(defaultExerciseConfig(), 'LF10', false), 'MTW', true),
+      ...setVehicleActive(setVehicleActive(baseConfig(), 'LF10', false), 'MTW', true),
       emergency: { truppmannOnTf: false, nonAgtOnAgt: false },
     };
     const result = allocate(team, config);
@@ -359,11 +360,7 @@ describe('allocateVehicles', () => {
       person('agt', 'AGT'),
       ...people('m', 3),
     ];
-    let config = setVehicleCrew(
-      setVehicleActive(defaultExerciseConfig(), 'LF10', false),
-      'HLF20',
-      'staffel',
-    );
+    let config = setVehicleCrew(setVehicleActive(baseConfig(), 'LF10', false), 'HLF20', 'staffel');
     config = setVehicleCrew(setVehicleActive(config, 'GWT', true), 'GWT', 'minimal');
     for (let seed = 0; seed < 30; seed++) {
       const result = allocate(team, config, seed);
@@ -391,11 +388,7 @@ describe('allocateVehicles', () => {
       ...people('agt', 6, 'AGT'),
       ...people('m', 5),
     ];
-    let config = setVehicleCrew(
-      setVehicleActive(defaultExerciseConfig(), 'GWT', true),
-      'GWT',
-      'trupp',
-    );
+    let config = setVehicleCrew(setVehicleActive(baseConfig(), 'GWT', true), 'GWT', 'trupp');
     config = { ...config, emergency: { truppmannOnTf: true, nonAgtOnAgt: true } };
     for (let seed = 0; seed < 20; seed++) {
       const result = allocate(team, config, seed);
@@ -421,7 +414,7 @@ describe('allocateVehicles', () => {
       ...people('m', 2),
     ];
     const config = setVehicleCrew(
-      setVehicleActive(defaultExerciseConfig(), 'LF10', false),
+      setVehicleActive(baseConfig(), 'LF10', false),
       'HLF20',
       'staffel',
     );
@@ -442,7 +435,7 @@ describe('allocateVehicles', () => {
       ...people('agt', 2, 'AGT'),
       ...people('m', 3),
     ];
-    let config = setVehicleCrew(defaultExerciseConfig(), 'HLF20', 'staffel');
+    let config = setVehicleCrew(baseConfig(), 'HLF20', 'staffel');
     config = setVehicleCrew(config, 'LF10', 'staffel');
     for (let seed = 0; seed < 30; seed++) {
       const result = allocate(team, config, seed);
@@ -454,11 +447,7 @@ describe('allocateVehicles', () => {
   });
 
   it('wählt beim GW-T die größte machbare Besetzung', () => {
-    let config = setVehicleActive(
-      setVehicleActive(defaultExerciseConfig(), 'HLF20', false),
-      'LF10',
-      false,
-    );
+    let config = setVehicleActive(setVehicleActive(baseConfig(), 'HLF20', false), 'LF10', false);
     config = setVehicleActive(config, 'GWT', true);
     expect(crewOf(allocate([person('tf', 'TF'), person('ma', 'MA')], config), 'GWT')).toBe(
       'minimal',
@@ -482,11 +471,7 @@ describe('allocateVehicles', () => {
       ...people('tf', 1, 'TF'),
       ...people('m', 3),
     ];
-    let config = setVehicleCrew(
-      setVehicleActive(defaultExerciseConfig(), 'LF10', false),
-      'HLF20',
-      'staffel',
-    );
+    let config = setVehicleCrew(setVehicleActive(baseConfig(), 'LF10', false), 'HLF20', 'staffel');
     config = { ...config, matrix: setAgtRequired(config.matrix, 'attackTeam', false) };
     config = { ...config, emergency: { truppmannOnTf: false, nonAgtOnAgt: false } };
     const result = allocate(team, config);
@@ -496,7 +481,7 @@ describe('allocateVehicles', () => {
 
   it('lost zufällig unter gleich qualifizierten Personen', () => {
     const team = [...people('gf', 3, 'GF'), person('ma', 'MA'), ...people('m', 8, 'TF AGT')];
-    const config = setVehicleActive(defaultExerciseConfig(), 'LF10', false);
+    const config = setVehicleActive(baseConfig(), 'LF10', false);
     const leaders = new Set<string | null>();
     for (let seed = 0; seed < 60; seed++)
       leaders.add(occupant(allocate(team, config, seed), 'HLF20', 'GF'));
@@ -504,7 +489,7 @@ describe('allocateVehicles', () => {
   });
 
   it('ist mit gleichem Startwert reproduzierbar', () => {
-    const config = defaultExerciseConfig();
+    const config = baseConfig();
     expect(allocate(sketchTeam(), config, 42)).toEqual(allocate(sketchTeam(), config, 42));
   });
 
@@ -515,7 +500,7 @@ describe('allocateVehicles', () => {
     for (let round = 0; round < 150; round++) {
       const size = 1 + Math.floor(random() * 25);
       const team = Array.from({ length: size }, (_, i) => person(`p${i}`, randomQualifications()));
-      let config = defaultExerciseConfig();
+      let config = baseConfig();
       for (const id of ['GWT', 'MTW']) config = setVehicleActive(config, id, random() < 0.5);
       config = {
         ...config,
@@ -527,7 +512,7 @@ describe('allocateVehicles', () => {
   });
 
   it('lehnt ungültige Eingaben ab', () => {
-    const config = defaultExerciseConfig();
+    const config = baseConfig();
     expect(() => allocate([person('a'), person('a')], config)).toThrow(/doppelt/);
     expect(() =>
       allocate([], addPreAssignment(config, { memberId: 'x', vehicleId: 'HLF20', slotId: 'GF' })),

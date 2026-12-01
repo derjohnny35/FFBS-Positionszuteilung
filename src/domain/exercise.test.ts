@@ -13,6 +13,7 @@ import {
   setVehicleActive,
   setVehicleCrew,
 } from './exercise';
+import { isAgtRequired } from './positions';
 
 const order = (config: ReturnType<typeof defaultExerciseConfig>) =>
   config.vehicles.map((selection) => selection.vehicleId);
@@ -26,6 +27,12 @@ describe('Übungskonfiguration', () => {
     ]);
     expect(requiredPersonnel(config)).toBe(18);
     expect(matchingTemplateId(config)).toBe('brand');
+  });
+
+  it('Standard: Angriffs- und Wassertrupp brauchen AGT', () => {
+    const { matrix } = defaultExerciseConfig();
+    expect(isAgtRequired(matrix, 'attackTeam')).toBe(true);
+    expect(isAgtRequired(matrix, 'waterTeam')).toBe(true);
   });
 
   it('Vorlage „Technische Hilfe“ zieht den GW-T vor das LF 10', () => {

@@ -12,16 +12,19 @@ const allRules = { truppmannOnTf: true, nonAgtOnAgt: true };
 const noRules = { truppmannOnTf: false, nonAgtOnAgt: false };
 
 describe('Positions-Matrix', () => {
-  it('Standard: Angriffstrupp braucht AGT, Wassertrupp nicht', () => {
+  it('Standard: Angriffs- und Wassertrupp brauchen AGT', () => {
     expect(isAgtRequired(DEFAULT_MATRIX, 'attackTeam')).toBe(true);
-    expect(isAgtRequired(DEFAULT_MATRIX, 'waterTeam')).toBe(false);
+    expect(isAgtRequired(DEFAULT_MATRIX, 'waterTeam')).toBe(true);
+    expect(DEFAULT_MATRIX.WTF).toEqual(['TF', 'AGT']);
+    expect(DEFAULT_MATRIX.WTM).toEqual(['AGT']);
   });
 
   it('Schnellschalter setzt AGT auf beide Trupp-Positionen', () => {
-    const matrix = setAgtRequired(DEFAULT_MATRIX, 'waterTeam', true);
-    expect(matrix.WTF).toEqual(['TF', 'AGT']);
-    expect(matrix.WTM).toEqual(['AGT']);
-    expect(setAgtRequired(matrix, 'waterTeam', false)).toEqual(DEFAULT_MATRIX);
+    const off = setAgtRequired(DEFAULT_MATRIX, 'waterTeam', false);
+    expect(off.WTF).toEqual(['TF']);
+    expect(off.WTM).toEqual([]);
+    expect(isAgtRequired(off, 'waterTeam')).toBe(false);
+    expect(setAgtRequired(off, 'waterTeam', true)).toEqual(DEFAULT_MATRIX);
   });
 
   it('setRequirement fügt nichts doppelt hinzu', () => {

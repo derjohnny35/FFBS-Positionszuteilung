@@ -51,15 +51,18 @@ export const POSITION_TYPE_INFO: Readonly<Record<PositionType, PositionTypeInfo>
 /** Benötigte Qualifikationen je Positionsart. */
 export type RequirementMatrix = Readonly<Record<PositionType, readonly Qualification[]>>;
 
-/** Standard-Matrix laut Funktionsumfang, Abschnitt 4 (Übung mit Atemschutz). */
+/**
+ * Standard-Matrix laut Funktionsumfang, Abschnitt 4 (Übung mit Atemschutz).
+ * Seit dem ersten Feedback braucht standardmäßig auch der Wassertrupp AGT.
+ */
 export const DEFAULT_MATRIX: RequirementMatrix = {
   GF: ['GF'],
   MA: ['MA'],
   ME: [],
   ATF: ['TF', 'AGT'],
   ATM: ['AGT'],
-  WTF: ['TF'],
-  WTM: [],
+  WTF: ['TF', 'AGT'],
+  WTM: ['AGT'],
   STF: ['TF'],
   STM: [],
   TRF: ['TF'],

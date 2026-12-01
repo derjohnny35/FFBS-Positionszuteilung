@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { VehicleResult } from './allocation';
 import { indexParticipants } from './participants';
-import { DEFAULT_MATRIX } from './positions';
+import { DEFAULT_MATRIX, setAgtRequired } from './positions';
+
+/** Matrix der Tests: Standard, aber Wassertrupp ohne AGT-Pflicht. */
+const MATRIX = setAgtRequired(DEFAULT_MATRIX, 'waterTeam', false);
 import { moveToUnassigned, occupantOf, swapConflicts, swapPositions } from './swap';
 import { person } from './testing';
 
@@ -88,22 +91,18 @@ describe('moveToUnassigned', () => {
 
 describe('swapConflicts', () => {
   it('meldet fehlende Qualifikationen nach dem Tausch', () => {
-    expect(swapConflicts(result, seat('ATM'), seat('WTM'), participants, DEFAULT_MATRIX)).toEqual([
+    expect(swapConflicts(result, seat('ATM'), seat('WTM'), participants, MATRIX)).toEqual([
       { memberId: 'Lea', name: 'Lea', vehicleId: 'HLF20', slotId: 'ATM', missing: ['AGT'] },
     ]);
   });
 
   it('meldet nichts bei passendem Tausch', () => {
-    expect(swapConflicts(result, seat('ATF'), seat('WTF'), participants, DEFAULT_MATRIX)).toEqual(
-      [],
-    );
-    expect(swapConflicts(result, free('Tom'), seat('WTF'), participants, DEFAULT_MATRIX)).toEqual(
-      [],
-    );
+    expect(swapConflicts(result, seat('ATF'), seat('WTF'), participants, MATRIX)).toEqual([]);
+    expect(swapConflicts(result, free('Tom'), seat('WTF'), participants, MATRIX)).toEqual([]);
   });
 
   it('prüft beide Richtungen', () => {
-    const conflicts = swapConflicts(result, seat('GF'), seat('MA'), participants, DEFAULT_MATRIX);
+    const conflicts = swapConflicts(result, seat('GF'), seat('MA'), participants, MATRIX);
     expect(conflicts.map((c) => [c.memberId, c.slotId])).toEqual([
       ['Anna', 'MA'],
       ['Tim', 'GF'],

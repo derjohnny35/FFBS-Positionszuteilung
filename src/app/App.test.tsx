@@ -37,6 +37,14 @@ const staffel = [
   createMember('Finn', [], 'f'),
 ];
 
+/** Standard ist „Wassertrupp braucht AGT“; die Testmannschaft hat dafür zu wenige AGT. */
+async function turnOffWaterTeamAgt(user: ReturnType<typeof userEvent.setup>) {
+  const toggle = screen.getByRole('switch', { name: 'Wassertrupp braucht AGT' });
+  expect(toggle).toHaveAttribute('aria-checked', 'true');
+  await user.click(toggle);
+  expect(toggle).toHaveAttribute('aria-checked', 'false');
+}
+
 describe('App', () => {
   it('führt ohne Mitglieder zu den Stammdaten und legt ein Mitglied an', async () => {
     const { user, storage } = renderApp();
@@ -108,6 +116,7 @@ describe('App', () => {
 
     // Nur das HLF 20 als Staffel.
     await user.click(screen.getByRole('switch', { name: 'LF 10 besetzen' }));
+    await turnOffWaterTeamAgt(user);
     const hlfCrew = screen.getByRole('group', { name: 'Besetzung HLF 20' });
     await user.click(within(hlfCrew).getByRole('button', { name: 'Staffel 1/5' }));
     expect(screen.getByText(/Bedarf 6, anwesend 6/)).toBeInTheDocument();
@@ -150,6 +159,7 @@ describe('App', () => {
       await user.click(screen.getByRole('button', { name: member.name }));
     await user.click(screen.getByRole('button', { name: /Weiter: Übung einrichten/ }));
     await user.click(screen.getByRole('switch', { name: 'LF 10 besetzen' }));
+    await turnOffWaterTeamAgt(user);
     await user.click(
       within(screen.getByRole('group', { name: 'Besetzung HLF 20' })).getByRole('button', {
         name: 'Staffel 1/5',
@@ -182,6 +192,7 @@ describe('App', () => {
       await user.click(screen.getByRole('button', { name: member.name }));
     await user.click(screen.getByRole('button', { name: /Weiter: Übung einrichten/ }));
     await user.click(screen.getByRole('switch', { name: 'LF 10 besetzen' }));
+    await turnOffWaterTeamAgt(user);
     await user.click(screen.getByRole('button', { name: 'Einteilung auslosen' }));
 
     // 6 Personen für eine Gruppe 1/8: Die Staffel ist voll, Melder und Schlauchtrupp bleiben frei.

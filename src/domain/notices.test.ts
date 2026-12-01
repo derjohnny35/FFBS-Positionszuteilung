@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { occupiedCrew, type VehicleResult } from './allocation';
 import { vehicleNotices } from './notices';
 import { indexParticipants } from './participants';
-import { DEFAULT_MATRIX } from './positions';
+import { DEFAULT_MATRIX, setAgtRequired } from './positions';
+
+/** Matrix der Tests: Standard, aber Wassertrupp ohne AGT-Pflicht. */
+const MATRIX = setAgtRequired(DEFAULT_MATRIX, 'waterTeam', false);
 import { person } from './testing';
 
 const participants = indexParticipants([
@@ -17,7 +20,7 @@ const participants = indexParticipants([
 ]);
 
 function messages(result: VehicleResult): string[] {
-  return vehicleNotices(result, participants, DEFAULT_MATRIX).map((notice) => notice.message);
+  return vehicleNotices(result, participants, MATRIX).map((notice) => notice.message);
 }
 
 const gruppeSlots = ['GF', 'MA', 'ME', 'ATF', 'ATM', 'WTF', 'WTM', 'STF', 'STM'];
@@ -132,7 +135,7 @@ describe('vehicleNotices', () => {
         unassigned: [],
       },
       participants,
-      DEFAULT_MATRIX,
+      MATRIX,
     );
     expect(notices).toEqual([{ level: 'info', message: 'MTW: keine Personen übrig.' }]);
   });
