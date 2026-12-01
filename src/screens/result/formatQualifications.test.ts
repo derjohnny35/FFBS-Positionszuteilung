@@ -16,4 +16,12 @@ describe('formatQualifications', () => {
       'heute AGT',
     );
   });
+
+  it('zeigt nur die höchste Führungsqualifikation', () => {
+    expect(formatQualifications(person('a', 'ZF AGT'))).toBe('ZF AGT');
+    expect(formatQualifications(person('a', 'GF TF MA'))).toBe('GF MA');
+    expect(formatQualifications(person('a', 'TF GF'), { added: ['GF'], removed: [] })).toBe(
+      'heute GF',
+    );
+  });
 });

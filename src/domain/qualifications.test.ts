@@ -5,11 +5,24 @@ import {
   isQualification,
   sortQualifications,
   withImpliedQualifications,
+  withoutImpliedQualifications,
 } from './qualifications';
 
 describe('Qualifikationen', () => {
-  it('ZF schließt GF ein', () => {
-    expect([...withImpliedQualifications(['ZF'])].sort()).toEqual(['GF', 'ZF']);
+  it('ZF schließt GF und TF ein, GF schließt TF ein', () => {
+    expect(sortQualifications(withImpliedQualifications(['ZF']))).toEqual(['ZF', 'GF', 'TF']);
+    expect(sortQualifications(withImpliedQualifications(['GF', 'AGT']))).toEqual([
+      'GF',
+      'TF',
+      'AGT',
+    ]);
+  });
+
+  it('zeigt nur die höchste Führungsqualifikation an', () => {
+    expect(withoutImpliedQualifications(['ZF', 'GF', 'TF', 'AGT'])).toEqual(['ZF', 'AGT']);
+    expect(withoutImpliedQualifications(['GF', 'TF', 'MA'])).toEqual(['GF', 'MA']);
+    expect(withoutImpliedQualifications(['TF', 'AGT'])).toEqual(['TF', 'AGT']);
+    expect(withoutImpliedQualifications([])).toEqual([]);
   });
 
   it('heute abgeschaltete Qualifikationen werden entfernt', () => {
@@ -17,17 +30,17 @@ describe('Qualifikationen', () => {
   });
 
   it('eine abgeschaltete GF bleibt auch bei einem ZF abgeschaltet', () => {
-    expect([...effectiveQualifications(['ZF'], ['GF'])]).toEqual(['ZF']);
+    expect(sortQualifications(effectiveQualifications(['ZF'], ['GF']))).toEqual(['ZF', 'TF']);
   });
 
   it('heute zusätzliche Qualifikationen zählen mit, eingeschlossene auch', () => {
     expect([...effectiveQualifications(['TF'], [], ['MA'])].sort()).toEqual(['MA', 'TF']);
-    expect([...effectiveQualifications([], [], ['ZF'])].sort()).toEqual(['GF', 'ZF']);
+    expect(sortQualifications(effectiveQualifications([], [], ['ZF']))).toEqual(['ZF', 'GF', 'TF']);
   });
 
   it('ein abgeschalteter ZF schließt heute kein GF ein', () => {
     expect([...effectiveQualifications(['ZF', 'TF'], ['ZF'])]).toEqual(['TF']);
-    expect([...effectiveQualifications(['ZF', 'GF'], ['ZF'])]).toEqual(['GF']);
+    expect(sortQualifications(effectiveQualifications(['ZF', 'GF'], ['ZF']))).toEqual(['GF', 'TF']);
   });
 
   it('sortiert in Anzeigereihenfolge ohne Duplikate', () => {

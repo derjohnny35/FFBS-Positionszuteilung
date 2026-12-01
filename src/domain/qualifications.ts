@@ -12,11 +12,12 @@ export const QUALIFICATION_LABELS: Readonly<Record<Qualification, string>> = {
 };
 
 /**
- * Qualifikationen, die eine andere automatisch einschließen.
- * Laut Funktionsumfang zählt ein Zugführer als Gruppenführer.
+ * Qualifikationen, die eine andere automatisch einschließen (Führungslaufbahn):
+ * ein Zugführer ist auch Gruppenführer, ein Gruppenführer auch Truppführer.
  */
 const IMPLIED_QUALIFICATIONS: Readonly<Partial<Record<Qualification, readonly Qualification[]>>> = {
   ZF: ['GF'],
+  GF: ['TF'],
 };
 
 export function isQualification(value: string): value is Qualification {
@@ -53,6 +54,24 @@ export function effectiveQualifications(
   const result = withImpliedQualifications([...own, ...addedToday].filter((q) => !disabled.has(q)));
   for (const qualification of disabled) result.delete(qualification);
   return result;
+}
+
+/**
+ * Für die Anzeige: Qualifikationen, die durch eine andere angezeigte eingeschlossen sind,
+ * werden weggelassen – bei einem Zugführer steht also nur „ZF“ statt „ZF GF TF“.
+ */
+export function withoutImpliedQualifications(
+  qualifications: Iterable<Qualification>,
+): Qualification[] {
+  const list = sortQualifications(qualifications);
+  return list.filter(
+    (qualification) =>
+      !list.some(
+        (other) =>
+          other !== qualification &&
+          withImpliedQualifications(IMPLIED_QUALIFICATIONS[other] ?? []).has(qualification),
+      ),
+  );
 }
 
 /** Sortiert Qualifikationen in Anzeigereihenfolge und entfernt Duplikate. */

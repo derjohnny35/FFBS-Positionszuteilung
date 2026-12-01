@@ -102,7 +102,7 @@ describe('groupSummary', () => {
       { members: team.map((p) => ({ memberId: p.memberId, origin: 'drawn' })) },
       indexParticipants(team),
     );
-    expect(QUALIFICATIONS.map((q) => summary[q])).toEqual([1, 2, 0, 0, 1]);
+    expect(QUALIFICATIONS.map((q) => summary[q])).toEqual([1, 2, 0, 2, 1]);
   });
 });
 

@@ -118,7 +118,7 @@ describe('vehicleNotices', () => {
       unassigned: [],
     };
     expect(messages(result)).toContain(
-      'Lea ist als Staffelführer auf HLF 20 eingeteilt, hat aber kein GF.',
+      'Lea ist als Gruppenführer auf HLF 20 eingeteilt, hat aber kein GF.',
     );
   });
 

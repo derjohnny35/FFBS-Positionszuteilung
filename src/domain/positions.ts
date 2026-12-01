@@ -33,7 +33,7 @@ export interface PositionTypeInfo {
 }
 
 export const POSITION_TYPE_INFO: Readonly<Record<PositionType, PositionTypeInfo>> = {
-  GF: { label: 'Fahrzeugführer (GF/StF)', importance: 0 },
+  GF: { label: 'Gruppenführer (Einheitsführer)', importance: 0 },
   MA: { label: 'Maschinist', importance: 1 },
   ATF: { label: 'Angriffstrupp-Führer', importance: 2 },
   ATM: { label: 'Angriffstrupp-Mann', importance: 3 },

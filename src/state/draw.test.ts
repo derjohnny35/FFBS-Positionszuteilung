@@ -27,7 +27,7 @@ describe('drawAllocation', () => {
   it('berücksichtigt nur Anwesende mit heutiger Tauglichkeit', () => {
     const participants = selectParticipants(stateWith('vehicles'));
     expect(participants.map((p) => [p.memberId, [...p.qualifications]])).toEqual([
-      ['a', ['GF']],
+      ['a', ['GF', 'TF']],
       ['b', ['MA']],
     ]);
   });

@@ -20,7 +20,7 @@ describe('Hervorhebung der Positionen', () => {
       'ST-F': 'hose',
       'ST-M': 'hose',
     });
-    expect(tones('LF10', 'staffel').StF).toBe('leader');
+    expect(tones('LF10', 'staffel').GF).toBe('leader');
   });
 
   it('GW-T: nur als Staffel hervorgehoben', () => {

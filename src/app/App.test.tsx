@@ -96,6 +96,17 @@ describe('App', () => {
     expect(screen.getByText('inaktiv')).toBeInTheDocument();
   });
 
+  it('zeigt in der Anwesenheit nur die höchste Führungsqualifikation', async () => {
+    const { user } = renderApp([createMember('Zora', ['ZF', 'GF', 'TF', 'AGT'], 'z')]);
+    await user.click(screen.getByRole('button', { name: 'Zora' }));
+    const tile = screen.getByRole('button', { name: 'Zora' }).closest('div')?.parentElement;
+    if (!tile) throw new Error('Kachel fehlt');
+    expect(within(tile).getByText('ZF')).toBeInTheDocument();
+    expect(within(tile).getByText('AGT')).toBeInTheDocument();
+    expect(within(tile).queryByText('GF')).toBeNull();
+    expect(within(tile).queryByText('TF')).toBeNull();
+  });
+
   it('verhindert doppelte Namen', async () => {
     const { user } = renderApp([createMember('Anna', [], 'a')]);
     await user.click(screen.getByRole('button', { name: 'Stammdaten' }));
@@ -124,7 +135,7 @@ describe('App', () => {
     await user.click(screen.getByRole('button', { name: 'Einteilung auslosen' }));
     const hlf = screen.getByRole('region', { name: 'HLF 20' });
     expect(
-      within(hlf).getByRole('button', { name: 'HLF 20, Staffelführer: Anna' }),
+      within(hlf).getByRole('button', { name: 'HLF 20, Gruppenführer: Anna' }),
     ).toBeInTheDocument();
     expect(
       within(hlf).getByRole('button', { name: 'HLF 20, Maschinist: Ben' }),
@@ -143,7 +154,7 @@ describe('App', () => {
     // Dezente Farben: Führer umrandet, Trupps eingefärbt, Maschinist ohne Farbe.
     const toneOf = (name: string) =>
       within(hlf).getByRole('button', { name }).getAttribute('data-tone');
-    expect(toneOf('HLF 20, Staffelführer: Anna')).toBe('leader');
+    expect(toneOf('HLF 20, Gruppenführer: Anna')).toBe('leader');
     expect(toneOf('HLF 20, Maschinist: Ben')).toBeNull();
     expect(toneOf('HLF 20, Angriffstrupp-Führer: Carla')).toBe('attack');
     expect(toneOf('HLF 20, Wassertrupp-Führer: Eva')).toBe('water');
@@ -167,22 +178,22 @@ describe('App', () => {
     );
     await user.click(screen.getByRole('button', { name: 'Einteilung auslosen' }));
 
-    await user.click(screen.getByRole('button', { name: 'HLF 20, Staffelführer: Anna' }));
+    await user.click(screen.getByRole('button', { name: 'HLF 20, Gruppenführer: Anna' }));
     await user.click(screen.getByRole('button', { name: 'HLF 20, Wassertrupp-Mann: Finn' }));
     const dialog = screen.getByRole('dialog', { name: 'Qualifikation fehlt' });
     expect(dialog).toHaveTextContent('Finn hat kein GF');
 
     await user.click(within(dialog).getByRole('button', { name: 'Zurückziehen' }));
-    expect(screen.getByRole('button', { name: 'HLF 20, Staffelführer: Anna' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'HLF 20, Gruppenführer: Anna' })).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'HLF 20, Staffelführer: Anna' }));
+    await user.click(screen.getByRole('button', { name: 'HLF 20, Gruppenführer: Anna' }));
     await user.click(screen.getByRole('button', { name: 'HLF 20, Wassertrupp-Mann: Finn' }));
     await user.click(screen.getByRole('button', { name: 'Trotzdem tauschen' }));
-    const leader = screen.getByRole('button', { name: 'HLF 20, Staffelführer: Finn' });
+    const leader = screen.getByRole('button', { name: 'HLF 20, Gruppenführer: Finn' });
     expect(leader).toHaveTextContent('händisch');
     expect(leader).toHaveTextContent('ohne GF');
     expect(
-      screen.getByText('Finn ist als Staffelführer auf HLF 20 eingeteilt, hat aber kein GF.'),
+      screen.getByText('Finn ist als Gruppenführer auf HLF 20 eingeteilt, hat aber kein GF.'),
     ).toBeInTheDocument();
   });
 

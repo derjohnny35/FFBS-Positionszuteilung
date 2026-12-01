@@ -68,7 +68,7 @@ const LF_STAFFEL: Crew = {
   id: 'staffel',
   label: 'Staffel 1/5',
   slots: [
-    slot('GF', 'GF', 'Staffelführer', 'StF', 'leader'),
+    slot('GF', 'GF', 'Gruppenführer', 'GF', 'leader'),
     slot('MA', 'MA', 'Maschinist', 'Ma'),
     slot('ATF', 'ATF', 'Angriffstrupp-Führer', 'AT-F', 'attack'),
     slot('ATM', 'ATM', 'Angriffstrupp-Mann', 'AT-M', 'attack'),
@@ -85,7 +85,7 @@ const GWT_STAFFEL: Crew = {
   id: 'staffel',
   label: 'Staffel 1/5',
   slots: [
-    slot('GF', 'GF', 'Fahrzeugführer', 'GF', 'leader'),
+    slot('GF', 'GF', 'Gruppenführer', 'GF', 'leader'),
     slot('MA', 'MA', 'Maschinist', 'Ma'),
     slot('T1F', 'TRF', 'Truppführer 1', 'TF 1', 'attack'),
     slot('T1M', 'TRM', 'Truppmann 1', 'TM 1', 'attack'),

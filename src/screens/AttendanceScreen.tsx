@@ -7,7 +7,12 @@ import { Icon } from '../components/Icon';
 import { activeSelections } from '../domain/exercise';
 import { compareMembersByName, type Member } from '../domain/members';
 import { NO_CHANGE } from '../domain/participants';
-import { QUALIFICATION_LABELS, QUALIFICATIONS, type Qualification } from '../domain/qualifications';
+import {
+  QUALIFICATION_LABELS,
+  QUALIFICATIONS,
+  withoutImpliedQualifications,
+  type Qualification,
+} from '../domain/qualifications';
 import { getVehicle } from '../domain/vehicles';
 import { classNames } from '../lib/classNames';
 import { selectParticipants } from '../state/draw';
@@ -20,7 +25,7 @@ function MemberTile({ member, onEdit }: { readonly member: Member; readonly onEd
   const change = state.session.qualificationsToday[member.id] ?? NO_CHANGE;
   const toggle = () => dispatch({ type: 'attendance/toggle', memberId: member.id });
 
-  const chips = QUALIFICATIONS.flatMap(
+  const allChips = QUALIFICATIONS.flatMap(
     (qualification): { code: Qualification; chip: ChipState }[] => {
       if (change.added.includes(qualification)) return [{ code: qualification, chip: 'added' }];
       if (!member.qualifications.includes(qualification)) return [];
@@ -29,6 +34,11 @@ function MemberTile({ member, onEdit }: { readonly member: Member; readonly onEd
       ];
     },
   );
+  // Nur die höchste Führungsqualifikation zeigen (ZF statt „ZF GF TF“).
+  const shown = withoutImpliedQualifications(
+    allChips.filter(({ chip }) => chip !== 'off').map(({ code }) => code),
+  );
+  const chips = allChips.filter(({ code, chip }) => chip === 'off' || shown.includes(code));
 
   return (
     // Die ganze Kachel ist antippbar. Für Tastatur und Screenreader bleibt der Button das
