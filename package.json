@@ -1,7 +1,7 @@
 {
   "name": "ffbs-positionszuteilung",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Offline-Web-App (PWA) zur zufälligen, qualifikationsgerechten Positionseinteilung bei Feuerwehr-Übungen.",
   "license": "MIT",
   "type": "module",
