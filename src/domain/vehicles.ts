@@ -8,7 +8,15 @@ export interface Slot {
   readonly label: string;
   /** Kurzbezeichnung, z. B. „AT-F“. */
   readonly short: string;
+  /** Farbliche Hervorhebung in der Einteilung (`null` = keine). */
+  readonly tone: SlotTone | null;
 }
+
+/**
+ * Hervorhebung einer Position: Einheitsführer (dunkle Umrandung), Angriffstrupp (rot),
+ * Wassertrupp (blau), Schlauchtrupp (gelb).
+ */
+export type SlotTone = 'leader' | 'attack' | 'water' | 'hose';
 
 /** Eine Besetzungsform eines Fahrzeugs, z. B. „Gruppe 1/8“. */
 export interface Crew {
@@ -30,23 +38,29 @@ export interface VehicleDefinition {
   readonly fillWithRemaining: boolean;
 }
 
-function slot(id: string, type: PositionType, label: string, short: string): Slot {
-  return { id, type, label, short };
+function slot(
+  id: string,
+  type: PositionType,
+  label: string,
+  short: string,
+  tone: SlotTone | null = null,
+): Slot {
+  return { id, type, label, short, tone };
 }
 
 const LF_GRUPPE: Crew = {
   id: 'gruppe',
   label: 'Gruppe 1/8',
   slots: [
-    slot('GF', 'GF', 'Gruppenführer', 'GF'),
+    slot('GF', 'GF', 'Gruppenführer', 'GF', 'leader'),
     slot('MA', 'MA', 'Maschinist', 'Ma'),
     slot('ME', 'ME', 'Melder', 'Me'),
-    slot('ATF', 'ATF', 'Angriffstrupp-Führer', 'AT-F'),
-    slot('ATM', 'ATM', 'Angriffstrupp-Mann', 'AT-M'),
-    slot('WTF', 'WTF', 'Wassertrupp-Führer', 'WT-F'),
-    slot('WTM', 'WTM', 'Wassertrupp-Mann', 'WT-M'),
-    slot('STF', 'STF', 'Schlauchtrupp-Führer', 'ST-F'),
-    slot('STM', 'STM', 'Schlauchtrupp-Mann', 'ST-M'),
+    slot('ATF', 'ATF', 'Angriffstrupp-Führer', 'AT-F', 'attack'),
+    slot('ATM', 'ATM', 'Angriffstrupp-Mann', 'AT-M', 'attack'),
+    slot('WTF', 'WTF', 'Wassertrupp-Führer', 'WT-F', 'water'),
+    slot('WTM', 'WTM', 'Wassertrupp-Mann', 'WT-M', 'water'),
+    slot('STF', 'STF', 'Schlauchtrupp-Führer', 'ST-F', 'hose'),
+    slot('STM', 'STM', 'Schlauchtrupp-Mann', 'ST-M', 'hose'),
   ],
 };
 
@@ -54,26 +68,29 @@ const LF_STAFFEL: Crew = {
   id: 'staffel',
   label: 'Staffel 1/5',
   slots: [
-    slot('GF', 'GF', 'Staffelführer', 'StF'),
+    slot('GF', 'GF', 'Staffelführer', 'StF', 'leader'),
     slot('MA', 'MA', 'Maschinist', 'Ma'),
-    slot('ATF', 'ATF', 'Angriffstrupp-Führer', 'AT-F'),
-    slot('ATM', 'ATM', 'Angriffstrupp-Mann', 'AT-M'),
-    slot('WTF', 'WTF', 'Wassertrupp-Führer', 'WT-F'),
-    slot('WTM', 'WTM', 'Wassertrupp-Mann', 'WT-M'),
+    slot('ATF', 'ATF', 'Angriffstrupp-Führer', 'AT-F', 'attack'),
+    slot('ATM', 'ATM', 'Angriffstrupp-Mann', 'AT-M', 'attack'),
+    slot('WTF', 'WTF', 'Wassertrupp-Führer', 'WT-F', 'water'),
+    slot('WTM', 'WTM', 'Wassertrupp-Mann', 'WT-M', 'water'),
   ],
 };
 
-/** GW-T laut Treffen: 1/5 = GF, MA, 2 TF, 2 TM; 1/2 = TF, TM, MA; 1/1 = TF, MA. */
+/**
+ * GW-T laut Treffen: 1/5 = GF, MA, 2 TF, 2 TM; 1/2 = TF, TM, MA; 1/1 = TF, MA.
+ * Hervorgehoben wird nur die Staffel (Einheitsführer muss dort GF sein).
+ */
 const GWT_STAFFEL: Crew = {
   id: 'staffel',
   label: 'Staffel 1/5',
   slots: [
-    slot('GF', 'GF', 'Fahrzeugführer', 'GF'),
+    slot('GF', 'GF', 'Fahrzeugführer', 'GF', 'leader'),
     slot('MA', 'MA', 'Maschinist', 'Ma'),
-    slot('T1F', 'TRF', 'Truppführer 1', 'TF 1'),
-    slot('T1M', 'TRM', 'Truppmann 1', 'TM 1'),
-    slot('T2F', 'TRF', 'Truppführer 2', 'TF 2'),
-    slot('T2M', 'TRM', 'Truppmann 2', 'TM 2'),
+    slot('T1F', 'TRF', 'Truppführer 1', 'TF 1', 'attack'),
+    slot('T1M', 'TRM', 'Truppmann 1', 'TM 1', 'attack'),
+    slot('T2F', 'TRF', 'Truppführer 2', 'TF 2', 'water'),
+    slot('T2M', 'TRM', 'Truppmann 2', 'TM 2', 'water'),
   ],
 };
 

@@ -131,6 +131,14 @@ describe('App', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('Alle Anwesenden haben eine Position.')).toBeInTheDocument();
 
+    // Dezente Farben: Führer umrandet, Trupps eingefärbt, Maschinist ohne Farbe.
+    const toneOf = (name: string) =>
+      within(hlf).getByRole('button', { name }).getAttribute('data-tone');
+    expect(toneOf('HLF 20, Staffelführer: Anna')).toBe('leader');
+    expect(toneOf('HLF 20, Maschinist: Ben')).toBeNull();
+    expect(toneOf('HLF 20, Angriffstrupp-Führer: Carla')).toBe('attack');
+    expect(toneOf('HLF 20, Wassertrupp-Führer: Eva')).toBe('water');
+
     await user.click(screen.getByRole('button', { name: 'Einteilung übernehmen' }));
     expect(screen.getByText(/Einteilung übernommen/)).toBeInTheDocument();
     expect(loadState(storage).state.session.resultConfirmed).toBe(true);
@@ -202,6 +210,15 @@ describe('App', () => {
     const groups = screen.getAllByRole('region', { name: /^Gruppe \d$/ });
     expect(groups).toHaveLength(2);
     for (const group of groups) expect(within(group).getAllByRole('button')).toHaveLength(3);
+    // Nur GF/ZF werden hervorgehoben (hier nur Anna).
+    const highlighted = groups.flatMap((group) =>
+      within(group)
+        .getAllByRole('button')
+        .filter((button) => button.getAttribute('data-tone') === 'leader'),
+    );
+    expect(highlighted.map((button) => button.getAttribute('aria-label'))).toEqual([
+      expect.stringContaining('Anna'),
+    ]);
   });
 
   it('ändert Qualifikationen für heute über den Stift-Dialog', async () => {

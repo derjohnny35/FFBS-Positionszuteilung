@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Badge } from '../../components/Controls';
+import type { SlotTone } from '../../domain/vehicles';
 import { classNames } from '../../lib/classNames';
 import styles from '../ResultScreen.module.css';
 
@@ -11,6 +12,8 @@ export interface SeatButtonProps {
   readonly selected: boolean;
   /** Leerer Zusatzplatz außerhalb der Mindestbesetzung: wird ausgegraut. */
   readonly optional?: boolean;
+  /** Dezente farbliche Hervorhebung der Position (nur bei besetzten Plätzen). */
+  readonly tone?: SlotTone | null;
   readonly badges: ReactNode;
   readonly accessibleLabel: string;
   readonly onClick: () => void;
@@ -23,6 +26,7 @@ export function SeatButton({
   qualifications,
   selected,
   optional = false,
+  tone = null,
   badges,
   accessibleLabel,
   onClick,
@@ -30,8 +34,13 @@ export function SeatButton({
   return (
     <button
       type="button"
-      className={classNames(styles.seat, optional && styles.seatOptional)}
+      className={classNames(
+        styles.seat,
+        tone && styles[`tone_${tone}`],
+        optional && styles.seatOptional,
+      )}
       data-optional={optional || undefined}
+      data-tone={tone ?? undefined}
       aria-pressed={selected}
       aria-label={accessibleLabel}
       onClick={onClick}

@@ -119,6 +119,7 @@ export function VehicleResultView({ result }: { readonly result: VehicleResult }
                         name={name}
                         qualifications={seat.memberId ? qualificationsOf(seat.memberId) : ''}
                         selected={isSelected(ref)}
+                        tone={seat.memberId === null ? null : slot.tone}
                         optional={
                           seat.memberId === null &&
                           !vehicle.fillWithRemaining &&

@@ -137,6 +137,23 @@
   text-align: left;
 }
 
+/* Dezente Farben je Position: Einheitsführer umrandet, Trupps leicht eingefärbt. */
+.tone_leader {
+  border-color: #3c4a5e;
+}
+
+.tone_attack {
+  background: #fcefee;
+}
+
+.tone_water {
+  background: #edf3fc;
+}
+
+.tone_hose {
+  background: #fcf7e3;
+}
+
 /* Leerer Zusatzplatz außerhalb der Mindestbesetzung (z. B. Melder einer unvollständigen Gruppe). */
 .seatOptional {
   background: #eef0f3;

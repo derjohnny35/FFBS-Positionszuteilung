@@ -92,6 +92,11 @@ export function GroupResultView({ result }: { readonly result: GroupResult }) {
                         state.session.qualificationsToday[member.memberId],
                       )}
                       selected={selected === member.memberId}
+                      tone={
+                        participants.get(member.memberId)?.qualifications.has('GF')
+                          ? 'leader'
+                          : null
+                      }
                       accessibleLabel={`Gruppe ${index + 1}: ${nameOf(member.memberId)}`}
                       onClick={() => tap(member.memberId)}
                       badges={member.origin === 'manual' && <Badge kind="manual">händisch</Badge>}
