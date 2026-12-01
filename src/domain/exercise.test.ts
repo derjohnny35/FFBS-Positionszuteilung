@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  activeMachinistVehicles,
   activeSelections,
+  canActivateVehicle,
+  exceedsMachinists,
   addPreAssignment,
   applyTemplate,
   defaultExerciseConfig,
@@ -101,5 +104,29 @@ describe('Übungskonfiguration', () => {
     expect(() => setGroupCount(defaultExerciseConfig(), 1)).toThrow();
     expect(() => setGroupCount(defaultExerciseConfig(), 5)).toThrow();
     expect(() => setGroupCount(defaultExerciseConfig(), 2.5)).toThrow();
+  });
+});
+
+describe('Begrenzung auf die Zahl der Maschinisten', () => {
+  it('erlaubt höchstens so viele LKW wie Maschinisten', () => {
+    const config = defaultExerciseConfig(); // HLF 20 und LF 10 aktiv
+    expect(activeMachinistVehicles(config)).toBe(2);
+    expect(canActivateVehicle(config, 'GWT', 2)).toBe(false);
+    expect(canActivateVehicle(config, 'GWT', 3)).toBe(true);
+    // Bereits aktive Fahrzeuge bleiben bedienbar (zum Abwählen).
+    expect(canActivateVehicle(config, 'LF10', 0)).toBe(true);
+  });
+
+  it('der MTW zählt nicht und ist immer wählbar', () => {
+    const config = setVehicleActive(defaultExerciseConfig(), 'MTW', true);
+    expect(activeMachinistVehicles(config)).toBe(2);
+    expect(canActivateVehicle(defaultExerciseConfig(), 'MTW', 0)).toBe(true);
+  });
+
+  it('erkennt zu viele ausgewählte LKW, nur im Fahrzeug-Modus', () => {
+    const config = defaultExerciseConfig();
+    expect(exceedsMachinists(config, 1)).toBe(true);
+    expect(exceedsMachinists(config, 2)).toBe(false);
+    expect(exceedsMachinists({ ...config, mode: 'groups' }, 0)).toBe(false);
   });
 });

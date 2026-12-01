@@ -209,6 +209,26 @@ describe('App', () => {
     ).not.toHaveAttribute('data-optional');
   });
 
+  it('begrenzt die Fahrzeuge auf die Zahl der Maschinisten', async () => {
+    const { user } = renderApp(staffel); // nur Ben ist Maschinist
+    for (const member of staffel)
+      await user.click(screen.getByRole('button', { name: member.name }));
+    await user.click(screen.getByRole('button', { name: /Weiter: Übung einrichten/ }));
+
+    // Standard: HLF 20 und LF 10 aktiv – mehr LKW als Maschinisten, Losen gesperrt.
+    expect(screen.getByRole('alert')).toHaveTextContent('Nur 1 Maschinist anwesend');
+    expect(screen.getByRole('button', { name: 'Einteilung auslosen' })).toBeDisabled();
+
+    await user.click(screen.getByRole('switch', { name: 'LF 10 besetzen' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Einteilung auslosen' })).toBeEnabled();
+
+    // Weitere LKW sind gesperrt, der MTW (ohne Klasse C) bleibt wählbar.
+    expect(screen.getByRole('switch', { name: 'LF 10 besetzen' })).toBeDisabled();
+    expect(screen.getByRole('switch', { name: 'GW-T besetzen' })).toBeDisabled();
+    expect(screen.getByRole('switch', { name: 'MTW besetzen' })).toBeEnabled();
+  });
+
   it('teilt im Gruppen-Modus gleich große Gruppen ein', async () => {
     const { user } = renderApp(staffel);
     for (const member of staffel)

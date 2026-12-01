@@ -188,3 +188,34 @@ export function requiredPersonnel(config: ExerciseConfig): number {
     return sum + getCrew(vehicle, selection.crewId).slots.length;
   }, 0);
 }
+
+/**
+ * Fahrzeuge, die einen Maschinisten brauchen (LKW). Fahrzeuge ohne Mindestbesetzung (MTW)
+ * brauchen keinen Führerschein Klasse C und zählen nicht.
+ */
+export function needsMachinist(vehicleId: string): boolean {
+  return !getVehicle(vehicleId).fillWithRemaining;
+}
+
+export function activeMachinistVehicles(config: ExerciseConfig): number {
+  return activeSelections(config).filter((selection) => needsMachinist(selection.vehicleId)).length;
+}
+
+/**
+ * Darf das Fahrzeug zusätzlich ausgewählt werden? Es dürfen höchstens so viele LKW aktiv
+ * sein, wie Maschinisten anwesend sind – sonst stünden Fahrzeuge ohne Fahrer da.
+ */
+export function canActivateVehicle(
+  config: ExerciseConfig,
+  vehicleId: string,
+  machinists: number,
+): boolean {
+  const selection = config.vehicles.find((candidate) => candidate.vehicleId === vehicleId);
+  if (selection?.active || !needsMachinist(vehicleId)) return true;
+  return activeMachinistVehicles(config) < machinists;
+}
+
+/** Mehr LKW ausgewählt als Maschinisten anwesend (z. B. nach geänderter Anwesenheit)? */
+export function exceedsMachinists(config: ExerciseConfig, machinists: number): boolean {
+  return config.mode === 'vehicles' && activeMachinistVehicles(config) > machinists;
+}

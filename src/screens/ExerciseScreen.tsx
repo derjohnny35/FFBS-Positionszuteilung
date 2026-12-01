@@ -5,7 +5,10 @@ import { Button } from '../components/Button';
 import { Banner, Card, SegmentedControl, Switch, SwitchRow } from '../components/Controls';
 import { Icon } from '../components/Icon';
 import {
+  activeMachinistVehicles,
   activeSelections,
+  canActivateVehicle,
+  exceedsMachinists,
   applyTemplate,
   MAX_GROUPS,
   MIN_GROUPS,
@@ -25,7 +28,7 @@ import { isAgtRequired, setAgtRequired } from '../domain/positions';
 import { createSecureRandom } from '../domain/random';
 import { getCrew, getSlot, getVehicle, minimumCrew } from '../domain/vehicles';
 import { classNames } from '../lib/classNames';
-import { drawAllocation } from '../state/draw';
+import { drawAllocation, selectParticipants } from '../state/draw';
 import styles from './ExerciseScreen.module.css';
 import { MatrixDialog } from './exercise/MatrixDialog';
 import { PreAssignmentDialog } from './exercise/PreAssignmentDialog';
@@ -37,15 +40,19 @@ function VehicleRow({
   priority,
   onChange,
   config,
+  machinists,
 }: {
   readonly selection: VehicleSelection;
   readonly index: number;
   readonly count: number;
   readonly priority: number | null;
   readonly config: ExerciseConfig;
+  /** Anwesende Maschinisten (begrenzen die Zahl der LKW). */
+  readonly machinists: number;
   readonly onChange: (config: ExerciseConfig) => void;
 }) {
   const vehicle = getVehicle(selection.vehicleId);
+  const blocked = !canActivateVehicle(config, vehicle.id, machinists);
   const note = vehicle.fillWithRemaining
     ? 'ohne Mindestbesetzung, nimmt die übrigen Personen auf'
     : `Minimum: ${minimumCrew(vehicle).label}`;
@@ -92,10 +99,13 @@ function VehicleRow({
           <span className={styles.note}>{note}</span>
         </div>
       ) : (
-        <span className={styles.inactiveText}>Heute nicht besetzt</span>
+        <span className={styles.inactiveText}>
+          {blocked ? 'Kein weiterer Maschinist anwesend' : 'Heute nicht besetzt'}
+        </span>
       )}
       <Switch
         checked={selection.active}
+        disabled={blocked}
         label={`${vehicle.name} besetzen`}
         onChange={(active) => onChange(setVehicleActive(config, vehicle.id, active))}
       />
@@ -233,7 +243,13 @@ export function ExerciseScreen() {
   const present = presentIds.length;
   const templateId = matchingTemplateId(config);
 
-  const canDraw = present > 0 && (config.mode === 'groups' || active.length > 0);
+  const machinists = useMemo(
+    () => selectParticipants(state).filter((p) => p.qualifications.has('MA')).length,
+    [state],
+  );
+  const tooManyVehicles = exceedsMachinists(config, machinists);
+  const canDraw =
+    present > 0 && !tooManyVehicles && (config.mode === 'groups' || active.length > 0);
   const draw = () =>
     dispatch({ type: 'result/set', result: drawAllocation(state, createSecureRandom()) });
 
@@ -297,11 +313,19 @@ export function ExerciseScreen() {
                     count={config.vehicles.length}
                     priority={selection.active ? active.indexOf(selection) + 1 : null}
                     config={config}
+                    machinists={machinists}
                     onChange={setConfig}
                   />
                 ))}
               </ol>
 
+              {tooManyVehicles && (
+                <Banner tone="error">
+                  Nur {machinists} {machinists === 1 ? 'Maschinist' : 'Maschinisten'} anwesend, aber{' '}
+                  {activeMachinistVehicles(config)} Fahrzeuge ausgewählt. Bitte Fahrzeuge abwählen –
+                  vorher kann nicht gelost werden.
+                </Banner>
+              )}
               {active.length === 0 ? (
                 <Banner tone="warning">Bitte mindestens ein Fahrzeug auswählen.</Banner>
               ) : (

@@ -196,8 +196,8 @@ export function AttendanceScreen({ onOpenMembers }: { readonly onOpenMembers: ()
           {presentCount > 0 && maCount < vehiclesNeedingMa && (
             <Banner tone="warning">
               Nur {maCount} {maCount === 1 ? 'Maschinist' : 'Maschinisten'} anwesend, aber{' '}
-              {vehiclesNeedingMa} Fahrzeuge ausgewählt. Nicht jedes Fahrzeug bekommt einen
-              Maschinisten.
+              {vehiclesNeedingMa} Fahrzeuge ausgewählt. Bitte in „Übung einrichten“ Fahrzeuge
+              abwählen.
             </Banner>
           )}
         </aside>
