@@ -19,6 +19,11 @@ export function drawAllocation(state: AppState, random: Random): AllocationResul
   const participants = selectParticipants(state);
   const { config } = state.session;
   return config.mode === 'groups'
-    ? allocateGroups({ participants, groupCount: config.groupCount, random })
+    ? allocateGroups({
+        participants,
+        groupCount: config.groupCount,
+        random,
+        pickLeaders: config.groupLeaders,
+      })
     : allocateVehicles({ participants, config, random });
 }

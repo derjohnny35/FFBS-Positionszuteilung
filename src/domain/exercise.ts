@@ -26,6 +26,8 @@ export interface ExerciseConfig {
   readonly preAssignments: readonly PreAssignment[];
   /** Anzahl Gruppen im Gruppen-Modus (2–4). */
   readonly groupCount: number;
+  /** Gruppen-Modus: je Gruppe eine Führungskraft (GF/ZF) als Verantwortliche auslosen. */
+  readonly groupLeaders: boolean;
 }
 
 export const MIN_GROUPS = 2;
@@ -57,6 +59,7 @@ export function defaultExerciseConfig(): ExerciseConfig {
     emergency: { truppmannOnTf: true, nonAgtOnAgt: false },
     preAssignments: [],
     groupCount: 3,
+    groupLeaders: false,
   };
 }
 
@@ -218,4 +221,8 @@ export function canActivateVehicle(
 /** Mehr LKW ausgewählt als Maschinisten anwesend (z. B. nach geänderter Anwesenheit)? */
 export function exceedsMachinists(config: ExerciseConfig, machinists: number): boolean {
   return config.mode === 'vehicles' && activeMachinistVehicles(config) > machinists;
+}
+
+export function setGroupLeaders(config: ExerciseConfig, groupLeaders: boolean): ExerciseConfig {
+  return { ...config, groupLeaders };
 }

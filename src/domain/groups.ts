@@ -13,17 +13,38 @@ export interface GroupMember {
 
 export interface Group {
   readonly members: readonly GroupMember[];
+  /** Verantwortliche Führungskraft der Gruppe (nur wenn ausgelost), sonst `null`. */
+  readonly leaderId: string | null;
 }
 
 export interface GroupResult {
   readonly mode: 'groups';
   readonly groups: readonly Group[];
+  /** Wurden Verantwortliche je Gruppe ausgelost? */
+  readonly withLeaders: boolean;
 }
 
 export interface GroupAllocationInput {
   readonly participants: readonly Participant[];
   readonly groupCount: number;
   readonly random: Random;
+  /** Je Gruppe eine Führungskraft (GF/ZF) als Verantwortliche auslosen. */
+  readonly pickLeaders?: boolean;
+}
+
+/** Führungskraft im Sinne der Gruppen-Verantwortung: GF (ein ZF schließt GF ein). */
+export function isLeader(participant: Participant | undefined): boolean {
+  return participant?.qualifications.has('GF') ?? false;
+}
+
+/** Lost unter den Führungskräften der Gruppe eine(n) Verantwortliche(n) aus. */
+function drawLeader(
+  members: readonly GroupMember[],
+  participants: ReadonlyMap<string, Participant>,
+  random: Random,
+): string | null {
+  const candidates = members.filter((member) => isLeader(participants.get(member.memberId)));
+  return shuffle(candidates, random)[0]?.memberId ?? null;
 }
 
 /** Bewertung einer Verteilung: Summe der quadrierten Anzahlen je Gruppe und Qualifikation. */
@@ -39,6 +60,7 @@ export function allocateGroups({
   participants,
   groupCount,
   random,
+  pickLeaders = false,
 }: GroupAllocationInput): GroupResult {
   if (!Number.isInteger(groupCount) || groupCount < MIN_GROUPS || groupCount > MAX_GROUPS) {
     throw new Error(`Gruppenanzahl muss zwischen ${MIN_GROUPS} und ${MAX_GROUPS} liegen.`);
@@ -133,14 +155,17 @@ export function allocateGroups({
     }
   }
 
+  const byId = new Map(participants.map((participant) => [participant.memberId, participant]));
   return {
     mode: 'groups',
-    groups: groups.map((members) => ({
-      members: members.map((person) => ({
+    withLeaders: pickLeaders,
+    groups: groups.map((indices) => {
+      const members = indices.map((person) => ({
         memberId: (participants[person] as Participant).memberId,
         origin: 'drawn' as const,
-      })),
-    })),
+      }));
+      return { members, leaderId: pickLeaders ? drawLeader(members, byId, random) : null };
+    }),
   };
 }
 
@@ -158,11 +183,16 @@ export function groupSummary(
   return summary;
 }
 
-/** Tauscht zwei Personen zwischen Gruppen. Beide werden als „händisch“ markiert. */
+/**
+ * Tauscht zwei Personen zwischen Gruppen. Beide werden als „händisch“ markiert. Verlässt
+ * ein(e) Verantwortliche(r) die Gruppe, wird unter den Führungskräften der Gruppe neu gelost.
+ */
 export function swapGroupMembers(
   result: GroupResult,
   memberA: string,
   memberB: string,
+  participants: ReadonlyMap<string, Participant>,
+  random: Random,
 ): GroupResult {
   const groupOf = (memberId: string) =>
     result.groups.findIndex((group) => group.members.some((m) => m.memberId === memberId));
@@ -172,12 +202,62 @@ export function swapGroupMembers(
   if (groupA === groupB) return result;
   return {
     ...result,
-    groups: result.groups.map((group) => ({
-      members: group.members.map((member) => {
+    groups: result.groups.map((group) => {
+      const members = group.members.map((member) => {
         if (member.memberId === memberA) return { memberId: memberB, origin: 'manual' as const };
         if (member.memberId === memberB) return { memberId: memberA, origin: 'manual' as const };
         return member;
-      }),
-    })),
+      });
+      const leaderLeft =
+        group.leaderId !== null && !members.some((member) => member.memberId === group.leaderId);
+      return {
+        members,
+        leaderId:
+          result.withLeaders && leaderLeft
+            ? drawLeader(members, participants, random)
+            : group.leaderId,
+      };
+    }),
   };
+}
+
+/** Setzt die verantwortliche Person einer Gruppe händisch. */
+export function setGroupLeader(result: GroupResult, memberId: string): GroupResult {
+  const index = result.groups.findIndex((group) =>
+    group.members.some((member) => member.memberId === memberId),
+  );
+  if (index === -1) throw new Error('Person ist keiner Gruppe zugeordnet');
+  return {
+    ...result,
+    groups: result.groups.map((group, i) =>
+      i === index ? { ...group, leaderId: memberId } : group,
+    ),
+  };
+}
+
+/** Hinweise zu den Verantwortlichen (nur wenn Verantwortliche ausgelost wurden). */
+export function groupNotices(
+  result: GroupResult,
+  participants: ReadonlyMap<string, Participant>,
+): { readonly level: 'warning'; readonly message: string }[] {
+  if (!result.withLeaders) return [];
+  return result.groups.flatMap((group, index) => {
+    const name = `Gruppe ${index + 1}`;
+    if (group.leaderId === null) {
+      return [
+        {
+          level: 'warning' as const,
+          message: `${name}: keine Führungskraft (GF/ZF) als Verantwortliche(r).`,
+        },
+      ];
+    }
+    const leader = participants.get(group.leaderId);
+    if (isLeader(leader)) return [];
+    return [
+      {
+        level: 'warning' as const,
+        message: `${leader?.name ?? 'Unbekannte Person'} ist verantwortlich für ${name}, hat aber kein GF.`,
+      },
+    ];
+  });
 }

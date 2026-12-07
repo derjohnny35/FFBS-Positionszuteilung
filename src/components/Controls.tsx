@@ -106,7 +106,7 @@ export function QualificationChip({
   );
 }
 
-export type BadgeKind = 'fixed' | 'emergency' | 'manual' | 'gap';
+export type BadgeKind = 'fixed' | 'emergency' | 'manual' | 'gap' | 'leader';
 
 export function Badge({
   kind,

@@ -134,6 +134,7 @@ export function repairExerciseConfig(value: unknown): ExerciseConfig {
     },
     preAssignments,
     groupCount,
+    groupLeaders: value.groupLeaders === true,
   };
 }
 
@@ -184,17 +185,24 @@ export function parseAllocationResult(value: unknown): AllocationResult {
   } else if (record.mode === 'groups') {
     const groupResult: GroupResult = {
       mode: 'groups',
-      groups: expectArray(record.groups, 'Ergebnis.groups').map((entry) => ({
-        members: expectArray(expectRecord(entry, 'Gruppe').members, 'Gruppe.members').map(
-          (member) => {
-            const m = expectRecord(member, 'Gruppenmitglied');
-            return {
-              memberId: expectString(m.memberId, 'Gruppenmitglied.memberId'),
-              origin: expectOneOf(m.origin, ['drawn', 'manual'] as const, 'Gruppenmitglied.origin'),
-            };
-          },
-        ),
-      })),
+      // Ältere Ergebnisse kennen keine Verantwortlichen.
+      withLeaders: record.withLeaders === true,
+      groups: expectArray(record.groups, 'Ergebnis.groups').map((entry) => {
+        const group = expectRecord(entry, 'Gruppe');
+        const members = expectArray(group.members, 'Gruppe.members').map((member) => {
+          const m = expectRecord(member, 'Gruppenmitglied');
+          return {
+            memberId: expectString(m.memberId, 'Gruppenmitglied.memberId'),
+            origin: expectOneOf(m.origin, ['drawn', 'manual'] as const, 'Gruppenmitglied.origin'),
+          };
+        });
+        const leaderId =
+          typeof group.leaderId === 'string' &&
+          members.some((member) => member.memberId === group.leaderId)
+            ? group.leaderId
+            : null;
+        return { members, leaderId };
+      }),
     };
     result = groupResult;
   } else {

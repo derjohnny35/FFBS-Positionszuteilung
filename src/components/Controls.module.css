@@ -194,3 +194,8 @@
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
+
+.badge_leader {
+  background: var(--color-nav);
+  color: #fff;
+}

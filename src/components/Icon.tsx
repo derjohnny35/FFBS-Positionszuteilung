@@ -29,6 +29,12 @@ const PATHS = {
     </>
   ),
   chevronUp: <path d="M6 15l6-6 6 6" />,
+  flag: (
+    <>
+      <path d="M5 21V4" />
+      <path d="M5 4h12l-2.5 4 2.5 4H5" />
+    </>
+  ),
   chevronDown: <path d="M6 9l6 6 6-6" />,
   dice: (
     <>

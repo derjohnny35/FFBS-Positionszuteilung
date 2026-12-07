@@ -240,6 +240,34 @@ describe('App', () => {
     expect(screen.getByRole('switch', { name: 'MTW besetzen' })).toBeEnabled();
   });
 
+  it('lost Verantwortliche je Gruppe und lässt sie händisch ändern', async () => {
+    const team = [...staffel, createMember('Gero', ['GF'], 'g')];
+    const { user } = renderApp(team);
+    for (const member of team) await user.click(screen.getByRole('button', { name: member.name }));
+    await user.click(screen.getByRole('button', { name: /Weiter: Übung einrichten/ }));
+    await user.click(screen.getByRole('button', { name: 'Gruppen (Stationen)' }));
+    await user.click(screen.getByRole('button', { name: '2 Gruppen' }));
+    const toggle = screen.getByRole('switch', { name: 'Verantwortliche je Gruppe auslosen' });
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    await user.click(toggle);
+    await user.click(screen.getByRole('button', { name: 'Einteilung auslosen' }));
+
+    // Anna und Gero (beide GF) sind je in einer Gruppe verantwortlich.
+    const groups = screen.getAllByRole('region', { name: /^Gruppe \d$/ });
+    for (const group of groups) {
+      expect(within(group).getAllByText('verantwortlich')).toHaveLength(1);
+    }
+    const [first] = groups;
+    if (!first) throw new Error('Gruppe fehlt');
+    const setButton = within(first).getAllByRole('button', { name: /als Verantwortliche\(n\)/ })[0];
+    if (!setButton) throw new Error('Knopf fehlt');
+    await user.click(setButton);
+    expect(within(first).getAllByText('verantwortlich')).toHaveLength(1);
+    expect(
+      screen.getByText(/ist verantwortlich für Gruppe 1, hat aber kein GF/),
+    ).toBeInTheDocument();
+  });
+
   it('teilt im Gruppen-Modus gleich große Gruppen ein', async () => {
     const { user } = renderApp(staffel);
     for (const member of staffel)

@@ -159,4 +159,23 @@ describe('Speicherung', () => {
     ]);
     expect(hlf?.seats[0]?.memberId).toBe('a');
   });
+
+  it('übernimmt ältere Daten ohne Verantwortliche', () => {
+    const raw = JSON.parse(serializeState(sampleState())) as {
+      session: Record<string, unknown> & { config: Record<string, unknown> };
+    };
+    delete raw.session.config.groupLeaders;
+    raw.session.result = {
+      mode: 'groups',
+      groups: [{ members: [{ memberId: 'a', origin: 'drawn' }] }],
+    };
+    raw.session.step = 'result';
+    const { session } = parseState(JSON.stringify(raw));
+    expect(session.config.groupLeaders).toBe(false);
+    expect(session.result).toEqual({
+      mode: 'groups',
+      withLeaders: false,
+      groups: [{ members: [{ memberId: 'a', origin: 'drawn' }], leaderId: null }],
+    });
+  });
 });

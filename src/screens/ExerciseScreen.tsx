@@ -17,6 +17,7 @@ import {
   removePreAssignment,
   requiredPersonnel,
   setGroupCount,
+  setGroupLeaders,
   setVehicleActive,
   setVehicleCrew,
   TEMPLATES,
@@ -359,6 +360,12 @@ export function ExerciseScreen() {
                 Personen). GF, MA, TF und AGT werden möglichst gleichmäßig verteilt, sonst
                 entscheidet das Los.
               </p>
+              <SwitchRow
+                label="Verantwortliche je Gruppe auslosen"
+                hint="eine Führungskraft (GF/ZF) pro Gruppe"
+                checked={config.groupLeaders}
+                onChange={(on) => setConfig(setGroupLeaders(config, on))}
+              />
             </Card>
           )}
         </section>

@@ -228,3 +228,28 @@
   margin: 0;
   padding-left: 20px;
 }
+
+.memberRow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.memberRow > .seat {
+  flex: 1;
+  min-width: 0;
+}
+
+.leaderButton {
+  width: var(--touch);
+  height: var(--touch);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-m);
+  background: transparent;
+  color: var(--color-muted);
+}

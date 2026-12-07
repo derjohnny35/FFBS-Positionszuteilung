@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { allocateGroups, BALANCED_QUALIFICATIONS, groupSummary, swapGroupMembers } from './groups';
+import {
+  allocateGroups,
+  BALANCED_QUALIFICATIONS,
+  groupNotices,
+  groupSummary,
+  isLeader,
+  setGroupLeader,
+  swapGroupMembers,
+  type GroupResult,
+} from './groups';
 import { indexParticipants, type Participant } from './participants';
 import { QUALIFICATIONS } from './qualifications';
 import { createSeededRandom } from './random';
@@ -99,7 +108,7 @@ describe('groupSummary', () => {
   it('zählt alle Qualifikationen inklusive eingeschlossener', () => {
     const team = [person('a', 'ZF'), person('b', 'GF AGT')];
     const summary = groupSummary(
-      { members: team.map((p) => ({ memberId: p.memberId, origin: 'drawn' })) },
+      { members: team.map((p) => ({ memberId: p.memberId, origin: 'drawn' })), leaderId: null },
       indexParticipants(team),
     );
     expect(QUALIFICATIONS.map((q) => summary[q])).toEqual([1, 2, 0, 2, 1]);
@@ -107,23 +116,114 @@ describe('groupSummary', () => {
 });
 
 describe('swapGroupMembers', () => {
-  const result = allocate(people('p', 4), 2, 3);
+  const team = people('p', 4);
+  const byId = indexParticipants(team);
+  const random = createSeededRandom(1);
+  const result = allocate(team, 2, 3);
   const [first, second] = result.groups;
   const a = first?.members[0]?.memberId as string;
   const b = second?.members[0]?.memberId as string;
 
   it('tauscht zwei Personen zwischen Gruppen', () => {
-    const swapped = swapGroupMembers(result, a, b);
+    const swapped = swapGroupMembers(result, a, b, byId, random);
     expect(swapped.groups[0]?.members[0]).toEqual({ memberId: b, origin: 'manual' });
     expect(swapped.groups[1]?.members[0]).toEqual({ memberId: a, origin: 'manual' });
   });
 
   it('ändert nichts innerhalb derselben Gruppe', () => {
     const c = first?.members[1]?.memberId as string;
-    expect(swapGroupMembers(result, a, c)).toBe(result);
+    expect(swapGroupMembers(result, a, c, byId, random)).toBe(result);
   });
 
   it('wirft bei unbekannten Personen', () => {
-    expect(() => swapGroupMembers(result, a, 'nobody')).toThrow();
+    expect(() => swapGroupMembers(result, a, 'nobody', byId, random)).toThrow();
+  });
+});
+
+describe('Verantwortliche je Gruppe', () => {
+  const team = [...people('gf', 2, 'GF'), person('zf', 'ZF'), ...people('m', 6)];
+  const byId = indexParticipants(team);
+  const allocateWithLeaders = (seed: number) =>
+    allocateGroups({
+      participants: team,
+      groupCount: 3,
+      random: createSeededRandom(seed),
+      pickLeaders: true,
+    });
+
+  it('werden standardmäßig nicht ausgelost', () => {
+    const result = allocate(team, 3);
+    expect(result.withLeaders).toBe(false);
+    expect(result.groups.every((group) => group.leaderId === null)).toBe(true);
+    expect(groupNotices(result, byId)).toEqual([]);
+  });
+
+  it('jede Gruppe bekommt eine Führungskraft (GF/ZF) aus ihren Mitgliedern', () => {
+    for (let seed = 0; seed < 20; seed++) {
+      const result = allocateWithLeaders(seed);
+      expect(result.withLeaders).toBe(true);
+      for (const group of result.groups) {
+        expect(group.members.map((m) => m.memberId)).toContain(group.leaderId);
+        expect(isLeader(byId.get(group.leaderId as string))).toBe(true);
+      }
+      expect(groupNotices(result, byId)).toEqual([]);
+    }
+  });
+
+  it('lost neu aus, wenn die verantwortliche Person weggetauscht wird', () => {
+    const result = allocateWithLeaders(4);
+    const [first, second] = result.groups;
+    const leader = first?.leaderId as string;
+    const other = second?.members.find((m) => !isLeader(byId.get(m.memberId)))?.memberId as string;
+    const swapped = swapGroupMembers(result, leader, other, byId, createSeededRandom(1));
+    // Die Gruppe hat nach dem Tausch keine Führungskraft mehr: Hinweis.
+    expect(swapped.groups[0]?.leaderId).toBeNull();
+    expect(swapped.groups[1]?.leaderId).toBe(second?.leaderId);
+    expect(groupNotices(swapped, byId)).toEqual([
+      {
+        level: 'warning',
+        message: 'Gruppe 1: keine Führungskraft (GF/ZF) als Verantwortliche(r).',
+      },
+    ]);
+  });
+
+  it('wählt bei mehreren Führungskräften in der Gruppe eine andere aus', () => {
+    const result: GroupResult = {
+      mode: 'groups',
+      withLeaders: true,
+      groups: [
+        {
+          members: [
+            { memberId: 'gf1', origin: 'drawn' },
+            { memberId: 'gf2', origin: 'drawn' },
+          ],
+          leaderId: 'gf1',
+        },
+        {
+          members: [
+            { memberId: 'm1', origin: 'drawn' },
+            { memberId: 'zf', origin: 'drawn' },
+          ],
+          leaderId: 'zf',
+        },
+      ],
+    };
+    const swapped = swapGroupMembers(result, 'gf1', 'm1', byId, createSeededRandom(1));
+    expect(swapped.groups[0]?.leaderId).toBe('gf2');
+    expect(swapped.groups[1]?.leaderId).toBe('zf');
+  });
+
+  it('lässt sich händisch setzen, auch ohne GF (mit Hinweis)', () => {
+    const result = allocateWithLeaders(2);
+    const member = result.groups[1]?.members.find((m) => !isLeader(byId.get(m.memberId)));
+    const changed = setGroupLeader(result, member?.memberId as string);
+    expect(changed.groups[1]?.leaderId).toBe(member?.memberId);
+    expect(groupNotices(changed, byId)).toEqual([
+      {
+        level: 'warning',
+        message: `${member?.memberId} ist verantwortlich für Gruppe 2, hat aber kein GF.`,
+      },
+    ]);
+    expect(() => setGroupLeader(result, 'nobody')).toThrow();
   });
 });
