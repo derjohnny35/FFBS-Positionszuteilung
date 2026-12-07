@@ -12,8 +12,11 @@ import {
   moveVehicle,
   removePreAssignment,
   requiredPersonnel,
+  seatOptions,
   setGroupCount,
   setVehicleActive,
+  setPlatoonLeaderEnabled,
+  setPlatoonLeaderSeat,
   setVehicleCrew,
 } from './exercise';
 import { isAgtRequired } from './positions';
@@ -128,5 +131,48 @@ describe('Begrenzung auf die Zahl der Maschinisten', () => {
     expect(exceedsMachinists(config, 1)).toBe(true);
     expect(exceedsMachinists(config, 2)).toBe(false);
     expect(exceedsMachinists({ ...config, mode: 'groups' }, 0)).toBe(false);
+  });
+});
+
+describe('Zugführer-Platz', () => {
+  it('ist standardmäßig aus', () => {
+    expect(defaultExerciseConfig().platoonLeaderSeat).toBeNull();
+    expect(defaultExerciseConfig().groupLeaders).toBe(false);
+  });
+
+  it('bietet alle Plätze der ausgewählten Fahrzeuge an, gleichnamige nummeriert', () => {
+    const config = setVehicleActive(defaultExerciseConfig(), 'MTW', true);
+    const labels = seatOptions(config).map((option) => option.label);
+    expect(labels).toContain('HLF 20 · Melder');
+    expect(labels).toContain('LF 10 · Melder');
+    expect(labels).toContain('MTW · Maschinist');
+    expect(labels).toContain('MTW · Truppmann 1');
+    expect(labels).toContain('MTW · Truppmann 8');
+    expect(labels.some((label) => label.startsWith('GW-T'))).toBe(false);
+  });
+
+  it('schlägt beim Einschalten den Melder des ersten Fahrzeugs vor', () => {
+    const config = setPlatoonLeaderEnabled(defaultExerciseConfig(), true);
+    expect(config.platoonLeaderSeat).toEqual({ vehicleId: 'HLF20', slotId: 'ME' });
+    expect(setPlatoonLeaderEnabled(config, false).platoonLeaderSeat).toBeNull();
+  });
+
+  it('lässt einen beliebigen gültigen Platz wählen', () => {
+    const config = setPlatoonLeaderSeat(setPlatoonLeaderEnabled(defaultExerciseConfig(), true), {
+      vehicleId: 'LF10',
+      slotId: 'ME',
+    });
+    expect(config.platoonLeaderSeat).toEqual({ vehicleId: 'LF10', slotId: 'ME' });
+    expect(() => setPlatoonLeaderSeat(config, { vehicleId: 'GWT', slotId: 'GF' })).toThrow();
+  });
+
+  it('wählt einen neuen Platz, wenn der bisherige wegfällt', () => {
+    let config = setPlatoonLeaderEnabled(defaultExerciseConfig(), true); // HLF 20 · Melder
+    config = setVehicleCrew(config, 'HLF20', 'staffel'); // Staffel hat keinen Melder
+    expect(config.platoonLeaderSeat).toEqual({ vehicleId: 'LF10', slotId: 'ME' });
+    config = setVehicleActive(config, 'LF10', false);
+    expect(config.platoonLeaderSeat).toEqual({ vehicleId: 'HLF20', slotId: 'GF' });
+    config = setVehicleActive(config, 'HLF20', false);
+    expect(config.platoonLeaderSeat).toBeNull();
   });
 });

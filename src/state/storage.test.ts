@@ -160,11 +160,12 @@ describe('Speicherung', () => {
     expect(hlf?.seats[0]?.memberId).toBe('a');
   });
 
-  it('übernimmt ältere Daten ohne Verantwortliche', () => {
+  it('übernimmt ältere Daten ohne Verantwortliche und ohne Zugführer-Losung', () => {
     const raw = JSON.parse(serializeState(sampleState())) as {
       session: Record<string, unknown> & { config: Record<string, unknown> };
     };
     delete raw.session.config.groupLeaders;
+    delete raw.session.config.platoonLeaderSeat;
     raw.session.result = {
       mode: 'groups',
       groups: [{ members: [{ memberId: 'a', origin: 'drawn' }] }],
@@ -172,10 +173,22 @@ describe('Speicherung', () => {
     raw.session.step = 'result';
     const { session } = parseState(JSON.stringify(raw));
     expect(session.config.groupLeaders).toBe(false);
+    expect(session.config.platoonLeaderSeat).toBeNull();
     expect(session.result).toEqual({
       mode: 'groups',
       withLeaders: false,
       groups: [{ members: [{ memberId: 'a', origin: 'drawn' }], leaderId: null }],
+    });
+  });
+
+  it('ersetzt einen ungültigen ZF-Platz durch einen gültigen', () => {
+    const raw = JSON.parse(serializeState(sampleState())) as {
+      session: Record<string, unknown> & { config: Record<string, unknown> };
+    };
+    raw.session.config.platoonLeaderSeat = { vehicleId: 'GWT', slotId: 'GF' };
+    expect(parseState(JSON.stringify(raw)).session.config.platoonLeaderSeat).toEqual({
+      vehicleId: 'HLF20',
+      slotId: 'ME',
     });
   });
 });

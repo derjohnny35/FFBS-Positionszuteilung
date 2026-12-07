@@ -3,8 +3,8 @@ import { useApp } from '../../app/appContext';
 import { Button } from '../../components/Button';
 import { Badge, Banner } from '../../components/Controls';
 import { Dialog } from '../../components/Dialog';
-import type { VehicleResult } from '../../domain/allocation';
-import { seatGaps, vehicleNotices } from '../../domain/notices';
+import { isPlatoonLeaderSeat, type VehicleResult } from '../../domain/allocation';
+import { seatGaps, seatLabel, vehicleNotices } from '../../domain/notices';
 import { indexParticipants } from '../../domain/participants';
 import { formatQualificationList } from '../../domain/qualifications';
 import {
@@ -110,22 +110,24 @@ export function VehicleResultView({ result }: { readonly result: VehicleResult }
                 {assignment.seats.map((seat) => {
                   const slot = getSlot(crew, seat.slotId);
                   const ref: PositionRef = { kind: 'seat', vehicleId: vehicle.id, slotId: slot.id };
-                  const gaps = seatGaps(vehicle.id, crew.id, seat, participants, matrix);
+                  const gaps = seatGaps(result, vehicle.id, seat, participants, matrix);
                   const name = seat.memberId === null ? null : nameOf(seat.memberId);
+                  const label = seatLabel(result, vehicle.id, slot);
+                  const platoonLeader = isPlatoonLeaderSeat(result, vehicle.id, slot.id);
                   return (
                     <li key={slot.id}>
                       <SeatButton
-                        short={slot.short}
+                        short={label.short}
                         name={name}
                         qualifications={seat.memberId ? qualificationsOf(seat.memberId) : ''}
                         selected={isSelected(ref)}
-                        tone={seat.memberId === null ? null : slot.tone}
+                        tone={seat.memberId === null ? null : platoonLeader ? 'leader' : slot.tone}
                         optional={
                           seat.memberId === null &&
                           !vehicle.fillWithRemaining &&
                           !required.has(slot.id)
                         }
-                        accessibleLabel={`${vehicle.name}, ${slot.label}: ${name ?? 'nicht besetzt'}`}
+                        accessibleLabel={`${vehicle.name}, ${label.label}: ${name ?? 'nicht besetzt'}`}
                         onClick={() => tap(ref)}
                         badges={
                           <>
@@ -223,8 +225,9 @@ export function VehicleResultView({ result }: { readonly result: VehicleResult }
               return (
                 <li key={conflict.memberId}>
                   <strong>{conflict.name}</strong> hat kein{' '}
-                  {formatQualificationList(conflict.missing)}, die Position {slot?.label} auf dem{' '}
-                  {vehicle.name} erfordert es.
+                  {formatQualificationList(conflict.missing)}, die Position{' '}
+                  {slot ? seatLabel(result, vehicle.id, slot).label : ''} auf dem {vehicle.name}{' '}
+                  erfordert es.
                 </li>
               );
             })}

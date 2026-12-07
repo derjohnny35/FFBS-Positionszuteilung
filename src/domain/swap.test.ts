@@ -25,6 +25,7 @@ const result: VehicleResult = {
     },
   ],
   unassigned: ['Tom'],
+  platoonLeader: null,
 };
 
 const participants = indexParticipants([

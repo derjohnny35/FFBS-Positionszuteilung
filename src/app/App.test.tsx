@@ -268,6 +268,25 @@ describe('App', () => {
     ).toBeInTheDocument();
   });
 
+  it('lost einen Zugführer auf den gewählten Platz', async () => {
+    const team = [...staffel, createMember('Zora', ['ZF'], 'z')];
+    const { user } = renderApp(team);
+    for (const member of team) await user.click(screen.getByRole('button', { name: member.name }));
+    await user.click(screen.getByRole('button', { name: /Weiter: Übung einrichten/ }));
+    await user.click(screen.getByRole('switch', { name: 'LF 10 besetzen' }));
+    await turnOffWaterTeamAgt(user);
+
+    const toggle = screen.getByRole('switch', { name: 'Zugführer auslosen' });
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    await user.click(toggle);
+    expect(screen.getByLabelText('Platz des Zugführers')).toHaveDisplayValue('HLF 20 · Melder');
+    await user.click(screen.getByRole('button', { name: 'Einteilung auslosen' }));
+
+    const leader = screen.getByRole('button', { name: 'HLF 20, Zugführer: Zora' });
+    expect(leader).toHaveTextContent('ZF');
+    expect(leader).toHaveAttribute('data-tone', 'leader');
+  });
+
   it('teilt im Gruppen-Modus gleich große Gruppen ein', async () => {
     const { user } = renderApp(staffel);
     for (const member of staffel)

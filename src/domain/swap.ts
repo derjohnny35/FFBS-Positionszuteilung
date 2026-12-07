@@ -1,4 +1,4 @@
-import { requiredQualifications, type VehicleResult } from './allocation';
+import { seatRequirements, type VehicleResult } from './allocation';
 import type { Participant } from './participants';
 import { missingQualifications, type RequirementMatrix } from './positions';
 import type { Qualification } from './qualifications';
@@ -124,7 +124,7 @@ export function swapConflicts(
     const participant = participants.get(memberId);
     const missing = missingQualifications(
       participant?.qualifications ?? new Set(),
-      requiredQualifications(matrix, slot),
+      seatRequirements(result, matrix, vehicle.vehicleId, slot),
     );
     if (missing.length === 0) return [];
     return [

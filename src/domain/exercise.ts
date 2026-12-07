@@ -11,6 +11,12 @@ export interface VehicleSelection {
   readonly crewId: string;
 }
 
+/** Ein Platz auf einem Fahrzeug. */
+export interface SeatRef {
+  readonly vehicleId: string;
+  readonly slotId: string;
+}
+
 /** Vom Übungsleiter vor der Losung fest gesetzte Person. */
 export interface PreAssignment {
   readonly memberId: string;
@@ -28,6 +34,11 @@ export interface ExerciseConfig {
   readonly groupCount: number;
   /** Gruppen-Modus: je Gruppe eine Führungskraft (GF/ZF) als Verantwortliche auslosen. */
   readonly groupLeaders: boolean;
+  /**
+   * Fahrzeug-Modus: Platz, auf den ein anwesender Zugführer gelost wird; `null` = aus.
+   * Der Platz heißt in der Einteilung dann „ZF“.
+   */
+  readonly platoonLeaderSeat: SeatRef | null;
 }
 
 export const MIN_GROUPS = 2;
@@ -60,6 +71,7 @@ export function defaultExerciseConfig(): ExerciseConfig {
     preAssignments: [],
     groupCount: 3,
     groupLeaders: false,
+    platoonLeaderSeat: null,
   };
 }
 
@@ -120,12 +132,14 @@ export function setVehicleActive(
   active: boolean,
 ): ExerciseConfig {
   const updated = updateVehicle(config, vehicleId, { active });
-  return active
-    ? updated
-    : {
-        ...updated,
-        preAssignments: updated.preAssignments.filter((pre) => pre.vehicleId !== vehicleId),
-      };
+  return keepValidPlatoonSeat(
+    active
+      ? updated
+      : {
+          ...updated,
+          preAssignments: updated.preAssignments.filter((pre) => pre.vehicleId !== vehicleId),
+        },
+  );
 }
 
 /** Setzt die gewünschte Besetzung. Vorab-Zuteilungen auf Positionen, die es darin nicht gibt, entfallen. */
@@ -136,12 +150,12 @@ export function setVehicleCrew(
 ): ExerciseConfig {
   const crew = getCrew(getVehicle(vehicleId), crewId);
   const updated = updateVehicle(config, vehicleId, { crewId });
-  return {
+  return keepValidPlatoonSeat({
     ...updated,
     preAssignments: updated.preAssignments.filter(
       (pre) => pre.vehicleId !== vehicleId || crew.slots.some((slot) => slot.id === pre.slotId),
     ),
-  };
+  });
 }
 
 /** Setzt eine Person fest auf eine Position. Ersetzt frühere Zuteilungen dieser Person oder Position. */
@@ -225,4 +239,62 @@ export function exceedsMachinists(config: ExerciseConfig, machinists: number): b
 
 export function setGroupLeaders(config: ExerciseConfig, groupLeaders: boolean): ExerciseConfig {
   return { ...config, groupLeaders };
+}
+
+/** Ein wählbarer Platz für den Zugführer mit lesbarer Bezeichnung. */
+export interface SeatOption extends SeatRef {
+  readonly label: string;
+}
+
+export function sameSeat(a: SeatRef | null, b: SeatRef | null): boolean {
+  return a !== null && b !== null && a.vehicleId === b.vehicleId && a.slotId === b.slotId;
+}
+
+/**
+ * Alle Plätze der ausgewählten Fahrzeuge (gewählte Besetzung), z. B. „HLF 20 · Melder“.
+ * Gleichnamige Plätze werden durchnummeriert („MTW · Truppmann 3“).
+ */
+export function seatOptions(config: ExerciseConfig): SeatOption[] {
+  return activeSelections(config).flatMap((selection) => {
+    const vehicle = getVehicle(selection.vehicleId);
+    const slots = getCrew(vehicle, selection.crewId).slots;
+    return slots.map((slot) => {
+      const same = slots.filter((other) => other.label === slot.label);
+      const number = same.length > 1 ? ` ${same.indexOf(slot) + 1}` : '';
+      return {
+        vehicleId: vehicle.id,
+        slotId: slot.id,
+        label: `${vehicle.name} · ${slot.label}${number}`,
+      };
+    });
+  });
+}
+
+/** Vorschlag für den ZF-Platz: Melder des ersten Fahrzeugs mit Melder, sonst der MTW. */
+export function defaultPlatoonSeat(config: ExerciseConfig): SeatRef | null {
+  const options = seatOptions(config);
+  const melder = options.find((option) => option.slotId === 'ME');
+  const mtw = options.find((option) => option.vehicleId === 'MTW' && option.slotId === 'MF1');
+  const choice = melder ?? mtw ?? options[0];
+  return choice ? { vehicleId: choice.vehicleId, slotId: choice.slotId } : null;
+}
+
+export function setPlatoonLeaderEnabled(config: ExerciseConfig, enabled: boolean): ExerciseConfig {
+  if (!enabled) return { ...config, platoonLeaderSeat: null };
+  if (config.platoonLeaderSeat) return keepValidPlatoonSeat(config);
+  return { ...config, platoonLeaderSeat: defaultPlatoonSeat(config) };
+}
+
+export function setPlatoonLeaderSeat(config: ExerciseConfig, seat: SeatRef): ExerciseConfig {
+  if (!seatOptions(config).some((option) => sameSeat(option, seat))) {
+    throw new Error(`Unbekannter Platz: ${seat.vehicleId}/${seat.slotId}`);
+  }
+  return { ...config, platoonLeaderSeat: { vehicleId: seat.vehicleId, slotId: seat.slotId } };
+}
+
+/** Fällt der ZF-Platz weg (Fahrzeug abgewählt, kleinere Besetzung), wird ein anderer vorgeschlagen. */
+export function keepValidPlatoonSeat(config: ExerciseConfig): ExerciseConfig {
+  const seat = config.platoonLeaderSeat;
+  if (seat === null || seatOptions(config).some((option) => sameSeat(option, seat))) return config;
+  return { ...config, platoonLeaderSeat: defaultPlatoonSeat(config) };
 }

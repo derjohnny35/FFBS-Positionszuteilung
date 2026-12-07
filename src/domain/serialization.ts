@@ -12,9 +12,10 @@ import {
   isRecord,
   ValidationError,
 } from '../lib/validation';
-import type { VehicleAssignment, VehicleResult } from './allocation';
+import type { PlatoonLeaderResult, VehicleAssignment, VehicleResult } from './allocation';
 import {
   defaultExerciseConfig,
+  keepValidPlatoonSeat,
   MAX_GROUPS,
   MIN_GROUPS,
   type ExerciseConfig,
@@ -118,7 +119,8 @@ export function repairExerciseConfig(value: unknown): ExerciseConfig {
     preAssignments.push({ memberId, vehicleId, slotId });
   }
 
-  return {
+  const seat = isRecord(value.platoonLeaderSeat) ? value.platoonLeaderSeat : null;
+  const config: ExerciseConfig = {
     mode: value.mode === 'groups' ? 'groups' : 'vehicles',
     vehicles,
     matrix: repairMatrix(value.matrix),
@@ -135,7 +137,13 @@ export function repairExerciseConfig(value: unknown): ExerciseConfig {
     preAssignments,
     groupCount,
     groupLeaders: value.groupLeaders === true,
+    platoonLeaderSeat:
+      seat && typeof seat.vehicleId === 'string' && typeof seat.slotId === 'string'
+        ? { vehicleId: seat.vehicleId, slotId: seat.slotId }
+        : null,
   };
+  // Ein nicht mehr vorhandener ZF-Platz wird durch einen gültigen ersetzt.
+  return keepValidPlatoonSeat(config);
 }
 
 function parseVehicleAssignment(value: unknown): VehicleAssignment {
@@ -169,6 +177,20 @@ function parseVehicleAssignment(value: unknown): VehicleAssignment {
   return { vehicleId: vehicle.id, crewId: crew.id, seats };
 }
 
+function parsePlatoonLeader(value: unknown): PlatoonLeaderResult | null {
+  if (value === null || value === undefined) return null;
+  const record = expectRecord(value, 'Zugführer');
+  return {
+    vehicleId: expectString(record.vehicleId, 'Zugführer.vehicleId'),
+    slotId: expectString(record.slotId, 'Zugführer.slotId'),
+    status: expectOneOf(
+      record.status,
+      ['assigned', 'absent', 'preassigned'] as const,
+      'Zugführer.status',
+    ),
+  };
+}
+
 /** Prüft ein gespeichertes Ergebnis. Wirft bei Unstimmigkeiten (dann wird es verworfen). */
 export function parseAllocationResult(value: unknown): AllocationResult {
   const record = expectRecord(value, 'Ergebnis');
@@ -180,6 +202,8 @@ export function parseAllocationResult(value: unknown): AllocationResult {
       unassigned: expectArray(record.unassigned, 'Ergebnis.unassigned').map((id) =>
         expectString(id, 'Ergebnis.unassigned'),
       ),
+      // Ältere Ergebnisse kennen keine Zugführer-Losung.
+      platoonLeader: parsePlatoonLeader(record.platoonLeader),
     };
     result = vehicleResult;
   } else if (record.mode === 'groups') {

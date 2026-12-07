@@ -524,4 +524,106 @@ describe('allocateVehicles', () => {
       ),
     ).toThrow(/nicht ausgewähltes/);
   });
+
+  describe('Zugführer auslosen', () => {
+    const hlfOnly = (seat: { vehicleId: string; slotId: string }) => ({
+      ...setVehicleActive(baseConfig(), 'LF10', false),
+      platoonLeaderSeat: seat,
+    });
+    const team = (...extra: Participant[]) => [
+      person('gf', 'GF'),
+      person('ma', 'MA'),
+      person('atf', 'TF AGT'),
+      person('agt', 'AGT'),
+      ...people('tf', 2, 'TF'),
+      ...people('m', 2),
+      ...extra,
+    ];
+
+    it('setzt einen anwesenden ZF auf den gewählten Platz', () => {
+      const participants = team(person('zf', 'ZF'));
+      const config = hlfOnly({ vehicleId: 'HLF20', slotId: 'ME' });
+      for (let seed = 0; seed < 10; seed++) {
+        const result = allocate(participants, config, seed);
+        expectValid(result, participants, config);
+        expect(occupant(result, 'HLF20', 'ME')).toBe('zf');
+        expect(result.platoonLeader).toEqual({
+          vehicleId: 'HLF20',
+          slotId: 'ME',
+          status: 'assigned',
+        });
+        expect(vehicle(result, 'HLF20').seats.find((s) => s.slotId === 'ME')?.origin).toBe('drawn');
+      }
+    });
+
+    it('lost unter mehreren ZF', () => {
+      const participants = team(person('zf1', 'ZF'), person('zf2', 'ZF'));
+      const config = {
+        ...hlfOnly({ vehicleId: 'HLF20', slotId: 'ME' }),
+        mode: 'vehicles' as const,
+      };
+      const chosen = new Set<string | null>();
+      for (let seed = 0; seed < 40; seed++)
+        chosen.add(occupant(allocate(participants, config, seed), 'HLF20', 'ME'));
+      expect(chosen).toEqual(new Set(['zf1', 'zf2']));
+    });
+
+    it('besetzt den Platz normal, wenn kein ZF anwesend ist', () => {
+      const participants = team(person('x'));
+      const config = hlfOnly({ vehicleId: 'HLF20', slotId: 'ME' });
+      const result = allocate(participants, config);
+      expectValid(result, participants, config);
+      expect(result.platoonLeader?.status).toBe('absent');
+      expect(occupant(result, 'HLF20', 'ME')).not.toBeNull();
+    });
+
+    it('entfällt, wenn der Platz vorab vergeben ist; vorab gesetzte ZF werden nicht gelost', () => {
+      const participants = team(person('zf', 'ZF'));
+      const preSeat = addPreAssignment(hlfOnly({ vehicleId: 'HLF20', slotId: 'ME' }), {
+        memberId: 'm1',
+        vehicleId: 'HLF20',
+        slotId: 'ME',
+      });
+      expect(allocate(participants, preSeat).platoonLeader?.status).toBe('preassigned');
+
+      const preZf = addPreAssignment(hlfOnly({ vehicleId: 'HLF20', slotId: 'ME' }), {
+        memberId: 'zf',
+        vehicleId: 'HLF20',
+        slotId: 'STM',
+      });
+      const result = allocate(participants, preZf);
+      expect(result.platoonLeader?.status).toBe('absent');
+      expect(occupant(result, 'HLF20', 'STM')).toBe('zf');
+    });
+
+    it('funktioniert auch im MTW', () => {
+      const participants = team(person('zf', 'ZF'));
+      const config = {
+        ...setVehicleActive(hlfOnly({ vehicleId: 'HLF20', slotId: 'ME' }), 'MTW', true),
+        platoonLeaderSeat: { vehicleId: 'MTW', slotId: 'MF1' },
+      };
+      const result = allocate(participants, config);
+      expectValid(result, participants, config);
+      expect(occupant(result, 'MTW', 'MF1')).toBe('zf');
+    });
+
+    it('behält den ZF-Platz auch bei Personalmangel', () => {
+      const participants = [
+        person('gf', 'GF'),
+        person('ma', 'MA'),
+        person('m'),
+        person('zf', 'ZF'),
+      ];
+      const config = hlfOnly({ vehicleId: 'HLF20', slotId: 'ME' });
+      const result = allocate(participants, config);
+      expectValid(result, participants, config);
+      expect(occupant(result, 'HLF20', 'ME')).toBe('zf');
+    });
+
+    it('lehnt einen ungültigen Platz ab', () => {
+      expect(() => allocate(team(), hlfOnly({ vehicleId: 'LF10', slotId: 'ME' }))).toThrow(
+        /Zugführer/,
+      );
+    });
+  });
 });

@@ -1,4 +1,11 @@
-import { activeSelections, type ExerciseConfig, type VehicleSelection } from './exercise';
+import {
+  activeSelections,
+  sameSeat,
+  type ExerciseConfig,
+  type PreAssignment,
+  type SeatRef,
+  type VehicleSelection,
+} from './exercise';
 import { randomAssignment, SlotMatcher } from './matching';
 import type { Participant } from './participants';
 import {
@@ -54,12 +61,43 @@ export function occupiedCrew(assignment: VehicleAssignment): Crew | null {
   );
 }
 
+/**
+ * Ergebnis der Zugführer-Losung: `assigned` = ein ZF sitzt auf dem Platz (der dann „ZF“
+ * heißt); `absent` = kein ZF anwesend; `preassigned` = der Platz war vorab vergeben.
+ * In beiden letzten Fällen wird der Platz normal besetzt.
+ */
+export interface PlatoonLeaderResult extends SeatRef {
+  readonly status: 'assigned' | 'absent' | 'preassigned';
+}
+
 export interface VehicleResult {
   readonly mode: 'vehicles';
   /** In der Reihenfolge der Priorität. */
   readonly vehicles: readonly VehicleAssignment[];
   /** Anwesende ohne Position. */
   readonly unassigned: readonly string[];
+  /** Zugführer-Losung, `null` wenn sie für diese Übung nicht aktiviert war. */
+  readonly platoonLeader: PlatoonLeaderResult | null;
+}
+
+/** Ist dieser Platz der (besetzte) Platz des Zugführers? */
+export function isPlatoonLeaderSeat(
+  result: VehicleResult,
+  vehicleId: string,
+  slotId: string,
+): boolean {
+  const seat = result.platoonLeader;
+  return seat?.status === 'assigned' && seat.vehicleId === vehicleId && seat.slotId === slotId;
+}
+
+/** Benötigte Qualifikationen eines Platzes; der Platz des Zugführers verlangt ZF. */
+export function seatRequirements(
+  result: VehicleResult,
+  matrix: RequirementMatrix,
+  vehicleId: string,
+  slot: Slot,
+): readonly Qualification[] {
+  return isPlatoonLeaderSeat(result, vehicleId, slot.id) ? ['ZF'] : matrix[slot.type];
 }
 
 export interface VehicleAllocationInput {
@@ -98,6 +136,15 @@ function validateInput({ participants, config }: VehicleAllocationInput): void {
       throw new Error(`Person doppelt in der Teilnehmerliste: ${participant.memberId}`);
     }
     ids.add(participant.memberId);
+  }
+
+  const seat = config.platoonLeaderSeat;
+  if (seat !== null) {
+    const selection = config.vehicles.find((candidate) => candidate.vehicleId === seat.vehicleId);
+    const crew = selection?.active ? getCrew(getVehicle(seat.vehicleId), selection.crewId) : null;
+    if (!crew?.slots.some((slot) => slot.id === seat.slotId)) {
+      throw new Error(`Ungültiger Platz für den Zugführer: ${seat.vehicleId}/${seat.slotId}`);
+    }
   }
 
   const seenMembers = new Set<string>();
@@ -153,10 +200,16 @@ export function allocateVehicles(input: VehicleAllocationInput): VehicleResult {
   validateInput(input);
   const { participants, config, random } = input;
 
-  const fixedSeats = new Map(
-    config.preAssignments.map((pre) => [seatKey(pre.vehicleId, pre.slotId), pre.memberId]),
-  );
-  const fixedMembers = new Set(config.preAssignments.map((pre) => pre.memberId));
+  // Schritt 1: Vorab-Zuteilungen und ggf. der gelöste Zugführer stehen fest.
+  const platoon = drawPlatoonLeader(input);
+  const fixed: (PreAssignment & { origin: SeatOrigin })[] = [
+    ...config.preAssignments.map((pre) => ({ ...pre, origin: 'fixed' as const })),
+    ...(platoon.memberId === null
+      ? []
+      : [{ ...(platoon.result as SeatRef), memberId: platoon.memberId, origin: 'drawn' as const }]),
+  ];
+  const fixedSeats = new Map(fixed.map((pre) => [seatKey(pre.vehicleId, pre.slotId), pre]));
+  const fixedMembers = new Set(fixed.map((pre) => pre.memberId));
   const pool = participants.filter((participant) => !fixedMembers.has(participant.memberId));
 
   const candidatesFor = (required: readonly Qualification[]): number[] =>
@@ -200,7 +253,7 @@ export function allocateVehicles(input: VehicleAllocationInput): VehicleResult {
     const vehicle = getVehicle(selection.vehicleId);
     if (vehicle.fillWithRemaining) continue;
 
-    const fixedSlotIds = config.preAssignments
+    const fixedSlotIds = fixed
       .filter((pre) => pre.vehicleId === vehicle.id)
       .map((pre) => pre.slotId);
     const crews = crewsFrom(vehicle, selection.crewId).filter((crew) =>
@@ -285,8 +338,10 @@ export function allocateVehicles(input: VehicleAllocationInput): VehicleResult {
 
   const seatsFor = (vehicleId: string, crew: Crew, occupant: (slot: Slot) => string | null) =>
     crew.slots.map((slot): Seat => {
-      const fixed = fixedSeats.get(seatKey(vehicleId, slot.id));
-      if (fixed !== undefined) return { slotId: slot.id, memberId: fixed, origin: 'fixed' };
+      const preset = fixedSeats.get(seatKey(vehicleId, slot.id));
+      if (preset !== undefined) {
+        return { slotId: slot.id, memberId: preset.memberId, origin: preset.origin };
+      }
       return { slotId: slot.id, memberId: occupant(slot), origin: 'drawn' };
     });
 
@@ -339,5 +394,28 @@ export function allocateVehicles(input: VehicleAllocationInput): VehicleResult {
     unassigned: participants
       .map((participant) => participant.memberId)
       .filter((memberId) => remaining.has(memberId)),
+    platoonLeader: platoon.result,
   };
+}
+
+/**
+ * Lost einen anwesenden Zugführer für den gewählten Platz aus. Personen mit Vorab-Zuteilung
+ * kommen nicht in Frage; ist der Platz selbst vorab vergeben, entfällt die Losung.
+ */
+function drawPlatoonLeader({ participants, config, random }: VehicleAllocationInput): {
+  readonly result: PlatoonLeaderResult | null;
+  readonly memberId: string | null;
+} {
+  const seat = config.platoonLeaderSeat;
+  if (seat === null) return { result: null, memberId: null };
+  if (config.preAssignments.some((pre) => sameSeat(pre, seat))) {
+    return { result: { ...seat, status: 'preassigned' }, memberId: null };
+  }
+  const preAssigned = new Set(config.preAssignments.map((pre) => pre.memberId));
+  const candidates = participants.filter(
+    (participant) => participant.qualifications.has('ZF') && !preAssigned.has(participant.memberId),
+  );
+  const chosen = shuffle(candidates, random)[0];
+  if (!chosen) return { result: { ...seat, status: 'absent' }, memberId: null };
+  return { result: { ...seat, status: 'assigned' }, memberId: chosen.memberId };
 }

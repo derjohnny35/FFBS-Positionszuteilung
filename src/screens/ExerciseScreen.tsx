@@ -3,6 +3,7 @@ import { FooterGroup, ScreenBody } from '../app/Layout';
 import { useApp } from '../app/appContext';
 import { Button } from '../components/Button';
 import { Banner, Card, SegmentedControl, Switch, SwitchRow } from '../components/Controls';
+import { SelectField } from '../components/Dialog';
 import { Icon } from '../components/Icon';
 import {
   activeMachinistVehicles,
@@ -16,8 +17,12 @@ import {
   moveVehicle,
   removePreAssignment,
   requiredPersonnel,
+  seatOptions,
   setGroupCount,
   setGroupLeaders,
+  setPlatoonLeaderEnabled,
+  setPlatoonLeaderSeat,
+  type SeatRef,
   setVehicleActive,
   setVehicleCrew,
   TEMPLATES,
@@ -229,6 +234,55 @@ function PreAssignmentsCard({
   );
 }
 
+function PlatoonLeaderCard({
+  config,
+  onChange,
+}: {
+  readonly config: ExerciseConfig;
+  readonly onChange: (config: ExerciseConfig) => void;
+}) {
+  const { state } = useApp();
+  const options = seatOptions(config);
+  const seat = config.platoonLeaderSeat;
+  const zfPresent = selectParticipants(state).some((p) => p.qualifications.has('ZF'));
+  const keyOf = (ref: SeatRef) => `${ref.vehicleId}/${ref.slotId}`;
+
+  return (
+    <Card title="Zugführer">
+      <SwitchRow
+        label="Zugführer auslosen"
+        hint="ein anwesender ZF kommt auf den gewählten Platz"
+        checked={seat !== null}
+        disabled={options.length === 0}
+        onChange={(on) => onChange(setPlatoonLeaderEnabled(config, on))}
+      />
+      {seat !== null && (
+        <>
+          <SelectField
+            label="Platz des Zugführers"
+            value={keyOf(seat)}
+            onChange={(value) => {
+              const option = options.find((candidate) => keyOf(candidate) === value);
+              if (option) onChange(setPlatoonLeaderSeat(config, option));
+            }}
+          >
+            {options.map((option) => (
+              <option key={keyOf(option)} value={keyOf(option)}>
+                {option.label}
+              </option>
+            ))}
+          </SelectField>
+          {!zfPresent && (
+            <Banner tone="info">
+              Heute ist kein ZF anwesend. Der Platz wird dann normal besetzt.
+            </Banner>
+          )}
+        </>
+      )}
+    </Card>
+  );
+}
+
 const MODE_OPTIONS = [
   { value: 'vehicles' as const, label: 'Fahrzeuge' },
   { value: 'groups' as const, label: 'Gruppen (Stationen)' },
@@ -373,6 +427,7 @@ export function ExerciseScreen() {
         {config.mode === 'vehicles' && (
           <aside className={styles.aside}>
             <RequirementsCard config={config} onChange={setConfig} />
+            <PlatoonLeaderCard config={config} onChange={setConfig} />
             <PreAssignmentsCard config={config} onChange={setConfig} />
           </aside>
         )}

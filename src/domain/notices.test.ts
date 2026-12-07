@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { occupiedCrew, type VehicleResult } from './allocation';
-import { vehicleNotices } from './notices';
+import { seatLabel, vehicleNotices } from './notices';
 import { indexParticipants } from './participants';
 import { DEFAULT_MATRIX, setAgtRequired } from './positions';
 
@@ -43,6 +43,7 @@ function lf(
     mode: 'vehicles',
     vehicles: [{ vehicleId: 'LF10', crewId, seats: seats(slots, occupants) }],
     unassigned: [],
+    platoonLeader: null,
   };
 }
 
@@ -65,6 +66,7 @@ describe('vehicleNotices', () => {
     const result = {
       ...lf('gruppe', gruppeSlots, { GF: 'Anna', ATF: 'Mia', ATM: 'Lea' }),
       unassigned: ['Tom'],
+      platoonLeader: null,
     };
     expect(messages(result)).toEqual([
       'LF 10 fährt unterbesetzt: Maschinist, Melder, Wassertrupp-Führer, Wassertrupp-Mann, Schlauchtrupp-Führer, Schlauchtrupp-Mann nicht besetzt.',
@@ -116,6 +118,7 @@ describe('vehicleNotices', () => {
         },
       ],
       unassigned: [],
+      platoonLeader: null,
     };
     expect(messages(result)).toContain(
       'Lea ist als Gruppenführer auf HLF 20 eingeteilt, hat aber kein GF.',
@@ -133,10 +136,62 @@ describe('vehicleNotices', () => {
         mode: 'vehicles',
         vehicles: [{ vehicleId: 'MTW', crewId: 'frei', seats: mtwSeats }],
         unassigned: [],
+        platoonLeader: null,
       },
       participants,
       MATRIX,
     );
     expect(notices).toEqual([{ level: 'info', message: 'MTW: keine Personen übrig.' }]);
+  });
+
+  it('meldet, wenn kein Zugführer gelost werden konnte', () => {
+    const staffelFull = {
+      GF: 'Anna',
+      MA: 'Ben',
+      ME: 'Tom',
+      ATF: 'Carla',
+      ATM: 'Dirk',
+      WTF: 'Eva',
+      WTM: 'Lea',
+      STF: 'Eva',
+      STM: 'Mia',
+    };
+    const base = lf('gruppe', gruppeSlots, staffelFull);
+    expect(
+      messages({ ...base, platoonLeader: { vehicleId: 'LF10', slotId: 'ME', status: 'absent' } }),
+    ).toContain('Kein Zugführer anwesend – der ZF-Platz (LF 10 · Melder) wurde normal besetzt.');
+    expect(
+      messages({
+        ...base,
+        platoonLeader: { vehicleId: 'LF10', slotId: 'ME', status: 'preassigned' },
+      }),
+    ).toContain(
+      'Der ZF-Platz (LF 10 · Melder) ist vorab vergeben – es wurde kein Zugführer gelost.',
+    );
+  });
+
+  it('verlangt auf dem ZF-Platz die Qualifikation ZF', () => {
+    const base = lf('gruppe', gruppeSlots, {
+      GF: 'Anna',
+      MA: 'Ben',
+      ME: 'Tom',
+      ATF: 'Carla',
+      ATM: 'Dirk',
+      WTF: 'Eva',
+      WTM: 'Lea',
+      STF: 'Eva',
+      STM: 'Mia',
+    });
+    const result: VehicleResult = {
+      ...base,
+      platoonLeader: { vehicleId: 'LF10', slotId: 'ME', status: 'assigned' },
+    };
+    expect(
+      seatLabel(result, 'LF10', { id: 'ME', type: 'ME', label: 'Melder', short: 'Me', tone: null }),
+    ).toEqual({
+      label: 'Zugführer',
+      short: 'ZF',
+    });
+    expect(messages(result)).toContain('Notbesetzung auf LF 10: Tom als Zugführer ohne ZF.');
   });
 });

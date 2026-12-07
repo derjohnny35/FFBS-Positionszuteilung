@@ -18,7 +18,12 @@ const withMembers = apply(
   { type: 'members/add', member: ben },
 );
 
-const result: VehicleResult = { mode: 'vehicles', vehicles: [], unassigned: ['a'] };
+const result: VehicleResult = {
+  mode: 'vehicles',
+  vehicles: [],
+  unassigned: ['a'],
+  platoonLeader: null,
+};
 
 describe('reducer', () => {
   it('zählt Änderungen an den Stammdaten bis zum nächsten Backup', () => {
