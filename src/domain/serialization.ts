@@ -12,10 +12,15 @@ import {
   isRecord,
   ValidationError,
 } from '../lib/validation';
-import type { PlatoonLeaderResult, VehicleAssignment, VehicleResult } from './allocation';
+import {
+  assignmentCrew,
+  type PlatoonLeaderResult,
+  type VehicleAssignment,
+  type VehicleResult,
+} from './allocation';
 import {
   defaultExerciseConfig,
-  keepValidPlatoonSeat,
+  keepValidSeats,
   MAX_GROUPS,
   MIN_GROUPS,
   type ExerciseConfig,
@@ -105,10 +110,7 @@ export function repairExerciseConfig(value: unknown): ExerciseConfig {
     const { memberId, vehicleId, slotId } = entry;
     if (typeof memberId !== 'string' || typeof vehicleId !== 'string' || typeof slotId !== 'string')
       continue;
-    const selection = vehicles.find((candidate) => candidate.vehicleId === vehicleId);
-    if (!selection?.active) continue;
-    const crew = getCrew(getVehicle(vehicleId), selection.crewId);
-    if (!crew.slots.some((slot) => slot.id === slotId)) continue;
+    // Ob Fahrzeug und Position passen, prüft `keepValidSeats` (abhängig vom ZF-Platz).
     if (
       preAssignments.some(
         (pre) =>
@@ -142,18 +144,27 @@ export function repairExerciseConfig(value: unknown): ExerciseConfig {
         ? { vehicleId: seat.vehicleId, slotId: seat.slotId }
         : null,
   };
-  // Ein nicht mehr vorhandener ZF-Platz wird durch einen gültigen ersetzt.
-  return keepValidPlatoonSeat(config);
+  // Ein nicht mehr vorhandener ZF-Platz wird durch einen gültigen ersetzt;
+  // Vorab-Zuteilungen auf Plätze, die es nicht (mehr) gibt, entfallen.
+  return keepValidSeats(config);
 }
 
-function parseVehicleAssignment(value: unknown): VehicleAssignment {
+function parseVehicleAssignment(
+  value: unknown,
+  platoonLeader: PlatoonLeaderResult | null,
+): VehicleAssignment {
   const record = expectRecord(value, 'Fahrzeug');
   const vehicle = getVehicle(expectString(record.vehicleId, 'Fahrzeug.vehicleId'));
   // Ältere Ergebnisse speicherten die gewählte Besetzung als `selectedCrewId` und nur die
   // Plätze einer ggf. kleineren Besetzung. Fehlende Plätze werden als leer ergänzt.
-  const crew = getCrew(
+  const crewId = getCrew(
     vehicle,
     expectString(record.selectedCrewId ?? record.crewId, 'Fahrzeug.crewId'),
+  ).id;
+  // Plätze inklusive eines ggf. ergänzten ZF-Platzes (z. B. Melder in einer Staffel).
+  const crew = assignmentCrew(
+    { mode: 'vehicles', vehicles: [], unassigned: [], platoonLeader },
+    { vehicleId: vehicle.id, crewId, seats: [] },
   );
   const stored = expectArray(record.seats, 'Fahrzeug.seats').map((entry) => {
     const seat = expectRecord(entry, 'Platz');
@@ -174,7 +185,7 @@ function parseVehicleAssignment(value: unknown): VehicleAssignment {
   const seats = crew.slots.map(
     (slot) => bySlot.get(slot.id) ?? { slotId: slot.id, memberId: null, origin: 'drawn' as const },
   );
-  return { vehicleId: vehicle.id, crewId: crew.id, seats };
+  return { vehicleId: vehicle.id, crewId, seats };
 }
 
 function parsePlatoonLeader(value: unknown): PlatoonLeaderResult | null {
@@ -196,14 +207,17 @@ export function parseAllocationResult(value: unknown): AllocationResult {
   const record = expectRecord(value, 'Ergebnis');
   let result: AllocationResult;
   if (record.mode === 'vehicles') {
+    // Ältere Ergebnisse kennen keine Zugführer-Losung.
+    const platoonLeader = parsePlatoonLeader(record.platoonLeader);
     const vehicleResult: VehicleResult = {
       mode: 'vehicles',
-      vehicles: expectArray(record.vehicles, 'Ergebnis.vehicles').map(parseVehicleAssignment),
+      vehicles: expectArray(record.vehicles, 'Ergebnis.vehicles').map((entry) =>
+        parseVehicleAssignment(entry, platoonLeader),
+      ),
       unassigned: expectArray(record.unassigned, 'Ergebnis.unassigned').map((id) =>
         expectString(id, 'Ergebnis.unassigned'),
       ),
-      // Ältere Ergebnisse kennen keine Zugführer-Losung.
-      platoonLeader: parsePlatoonLeader(record.platoonLeader),
+      platoonLeader,
     };
     result = vehicleResult;
   } else if (record.mode === 'groups') {

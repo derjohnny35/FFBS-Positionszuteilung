@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { FooterGroup, ScreenBody } from '../app/Layout';
 import { useApp } from '../app/appContext';
 import { Button } from '../components/Button';
@@ -10,6 +10,7 @@ import {
   activeSelections,
   canActivateVehicle,
   exceedsMachinists,
+  exerciseCrew,
   applyTemplate,
   MAX_GROUPS,
   MIN_GROUPS,
@@ -17,6 +18,7 @@ import {
   moveVehicle,
   removePreAssignment,
   requiredPersonnel,
+  isPlatoonSeat,
   seatOptions,
   setGroupCount,
   setGroupLeaders,
@@ -32,7 +34,7 @@ import {
 } from '../domain/exercise';
 import { isAgtRequired, setAgtRequired } from '../domain/positions';
 import { createSecureRandom } from '../domain/random';
-import { getCrew, getSlot, getVehicle, minimumCrew } from '../domain/vehicles';
+import { getSlot, getVehicle, minimumCrew } from '../domain/vehicles';
 import { classNames } from '../lib/classNames';
 import { drawAllocation, selectParticipants } from '../state/draw';
 import styles from './ExerciseScreen.module.css';
@@ -192,14 +194,17 @@ function PreAssignmentsCard({
       {config.preAssignments.map((pre) => {
         const vehicle = getVehicle(pre.vehicleId);
         const selection = config.vehicles.find((s) => s.vehicleId === pre.vehicleId);
-        const slot = selection ? getSlot(getCrew(vehicle, selection.crewId), pre.slotId) : null;
+        const slot = selection ? getSlot(exerciseCrew(config, pre.vehicleId), pre.slotId) : null;
         return (
           <div key={pre.memberId} className={styles.pre}>
             <Icon name="pin" size={18} />
             <span className={styles.preText}>
               <span className={styles.preName}>{nameOf(pre.memberId)}</span>
               <span className={styles.preWhere}>
-                {vehicle.name} · {slot?.label ?? pre.slotId}
+                {vehicle.name} ·{' '}
+                {isPlatoonSeat(config, pre.vehicleId, pre.slotId)
+                  ? 'Zugführer'
+                  : (slot?.label ?? pre.slotId)}
               </span>
             </span>
             <Button
@@ -266,11 +271,21 @@ function PlatoonLeaderCard({
               if (option) onChange(setPlatoonLeaderSeat(config, option));
             }}
           >
-            {options.map((option) => (
-              <option key={keyOf(option)} value={keyOf(option)}>
-                {option.label}
-              </option>
-            ))}
+            {options.map((option, index) => {
+              // Trennstrich zwischen den typischen ZF-Plätzen und allen übrigen.
+              const previous = options[index - 1];
+              const separator = previous?.preferred === true && !option.preferred;
+              return (
+                <Fragment key={keyOf(option)}>
+                  {separator && (
+                    <option disabled value="" aria-hidden="true">
+                      ────────────────
+                    </option>
+                  )}
+                  <option value={keyOf(option)}>{option.label}</option>
+                </Fragment>
+              );
+            })}
           </SelectField>
           {!zfPresent && (
             <Banner tone="info">

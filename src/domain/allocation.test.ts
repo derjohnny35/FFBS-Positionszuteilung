@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   allocateVehicles,
+  assignmentCrew,
+  isPlatoonLeaderSeat,
   occupiedCrew,
   requiredQualifications,
   type VehicleResult,
@@ -17,7 +19,7 @@ import { missingQualifications, relaxedRequirements, setAgtRequired } from './po
 import { QUALIFICATIONS } from './qualifications';
 import { createSeededRandom } from './random';
 import { people, person } from './testing';
-import { getCrew, getSlot, getVehicle, MTW_SEATS } from './vehicles';
+import { getSlot, MTW_SEATS } from './vehicles';
 
 /**
  * Grundkonfiguration der Tests: Standard, aber Wassertrupp ohne AGT-Pflicht, damit die
@@ -54,7 +56,7 @@ function expectValid(result: VehicleResult, participants: Participant[], config:
   const byId = indexParticipants(participants);
   const seen: string[] = [...result.unassigned];
   for (const assignment of result.vehicles) {
-    const crew = getCrew(getVehicle(assignment.vehicleId), assignment.crewId);
+    const crew = assignmentCrew(result, assignment);
     expect(assignment.seats.map((seat) => seat.slotId)).toEqual(crew.slots.map((s) => s.id));
     for (const seat of assignment.seats) {
       if (seat.memberId === null) continue;
@@ -78,7 +80,7 @@ function expectValid(result: VehicleResult, participants: Participant[], config:
   for (const memberId of result.unassigned) {
     const qualifications = (byId.get(memberId) as Participant).qualifications;
     for (const assignment of result.vehicles) {
-      const crew = getCrew(getVehicle(assignment.vehicleId), assignment.crewId);
+      const crew = assignmentCrew(result, assignment);
       for (const seat of assignment.seats.filter((s) => s.memberId === null)) {
         const required = requiredQualifications(config.matrix, getSlot(crew, seat.slotId));
         const allowed = relaxedRequirements(required, config.emergency) ?? required;
@@ -584,7 +586,11 @@ describe('allocateVehicles', () => {
         vehicleId: 'HLF20',
         slotId: 'ME',
       });
-      expect(allocate(participants, preSeat).platoonLeader?.status).toBe('preassigned');
+      const preResult = allocate(participants, preSeat);
+      expect(preResult.platoonLeader?.status).toBe('preassigned');
+      // Der vorab vergebene Platz bleibt der ZF-Platz (und verlangt ZF).
+      expect(isPlatoonLeaderSeat(preResult, 'HLF20', 'ME')).toBe(true);
+      expect(occupant(preResult, 'HLF20', 'ME')).toBe('m1');
 
       const preZf = addPreAssignment(hlfOnly({ vehicleId: 'HLF20', slotId: 'ME' }), {
         memberId: 'zf',
@@ -618,6 +624,64 @@ describe('allocateVehicles', () => {
       const result = allocate(participants, config);
       expectValid(result, participants, config);
       expect(occupant(result, 'HLF20', 'ME')).toBe('zf');
+    });
+
+    it('setzt den ZF in einer Staffel auf den zusätzlichen Melder-Platz', () => {
+      const participants = team(person('zf', 'ZF'));
+      const config = setVehicleCrew(
+        hlfOnly({ vehicleId: 'HLF20', slotId: 'ME' }),
+        'HLF20',
+        'staffel',
+      );
+      for (let seed = 0; seed < 10; seed++) {
+        const result = allocate(participants, config, seed);
+        expectValid(result, participants, config);
+        expect(vehicle(result, 'HLF20').crewId).toBe('staffel');
+        expect(vehicle(result, 'HLF20').seats.map((seat) => seat.slotId)).toEqual([
+          'GF',
+          'MA',
+          'ME',
+          'ATF',
+          'ATM',
+          'WTF',
+          'WTM',
+        ]);
+        expect(occupant(result, 'HLF20', 'ME')).toBe('zf');
+        expect(crewOf(result, 'HLF20')).toBe('staffel');
+        expect(result.unassigned).toHaveLength(2);
+      }
+    });
+
+    it('besetzt den Melder-Platz einer Staffel ohne ZF mit übrigen Personen', () => {
+      const participants = team(person('x'));
+      const config = setVehicleCrew(
+        hlfOnly({ vehicleId: 'HLF20', slotId: 'ME' }),
+        'HLF20',
+        'staffel',
+      );
+      const result = allocate(participants, config);
+      expectValid(result, participants, config);
+      expect(result.platoonLeader?.status).toBe('absent');
+      expect(occupant(result, 'HLF20', 'ME')).not.toBeNull();
+      expect(result.unassigned).toHaveLength(2);
+    });
+
+    it('verkleinert eine Gruppe auf Staffel plus ZF, wenn es nicht für die Gruppe reicht', () => {
+      const participants = [
+        person('gf', 'GF'),
+        person('ma', 'MA'),
+        person('atf', 'TF AGT'),
+        person('agt', 'AGT'),
+        person('tf', 'TF'),
+        person('m'),
+        person('zf', 'ZF'),
+      ];
+      const config = hlfOnly({ vehicleId: 'HLF20', slotId: 'ME' });
+      const result = allocate(participants, config);
+      expectValid(result, participants, config);
+      expect(occupant(result, 'HLF20', 'ME')).toBe('zf');
+      expect(crewOf(result, 'HLF20')).toBe('staffel');
+      expect(result.unassigned).toEqual([]);
     });
 
     it('lehnt einen ungültigen Platz ab', () => {

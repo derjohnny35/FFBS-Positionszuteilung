@@ -7,6 +7,8 @@ import {
   addPreAssignment,
   applyTemplate,
   defaultExerciseConfig,
+  exerciseCrew,
+  keepValidPlatoonSeat,
   keepPreAssignmentsFor,
   matchingTemplateId,
   moveVehicle,
@@ -140,15 +142,51 @@ describe('Zugführer-Platz', () => {
     expect(defaultExerciseConfig().groupLeaders).toBe(false);
   });
 
-  it('bietet alle Plätze der ausgewählten Fahrzeuge an, gleichnamige nummeriert', () => {
+  it('bietet alle Plätze der ausgewählten Fahrzeuge an, im MTW nur Maschinist und Truppmann', () => {
+    let config = setVehicleActive(defaultExerciseConfig(), 'MTW', true);
+    config = setVehicleActive(config, 'GWT', true);
+    const options = seatOptions(config);
+    const labels = options.map((option) => option.label);
+    expect(labels).toContain('HLF 20 · Gruppenführer');
+    expect(labels).toContain('GW-T · Truppführer 2');
+    expect(labels.filter((label) => label.startsWith('MTW'))).toEqual([
+      'MTW · Truppmann',
+      'MTW · Maschinist',
+    ]);
+    // Typische Plätze des Zugführers stehen oben und sind markiert.
+    expect(options.filter((option) => option.preferred).map((option) => option.label)).toEqual([
+      'HLF 20 · Melder',
+      'LF 10 · Melder',
+      'MTW · Truppmann',
+    ]);
+    expect(labels.slice(0, 4)).toEqual([
+      'HLF 20 · Melder',
+      'LF 10 · Melder',
+      'MTW · Truppmann',
+      'HLF 20 · Gruppenführer',
+    ]);
+  });
+
+  it('macht aus einem früher gespeicherten MTW-Platz den Truppmann bzw. Maschinisten', () => {
     const config = setVehicleActive(defaultExerciseConfig(), 'MTW', true);
-    const labels = seatOptions(config).map((option) => option.label);
-    expect(labels).toContain('HLF 20 · Melder');
-    expect(labels).toContain('LF 10 · Melder');
-    expect(labels).toContain('MTW · Maschinist');
-    expect(labels).toContain('MTW · Truppmann 1');
-    expect(labels).toContain('MTW · Truppmann 8');
-    expect(labels.some((label) => label.startsWith('GW-T'))).toBe(false);
+    expect(
+      keepValidPlatoonSeat({ ...config, platoonLeaderSeat: { vehicleId: 'MTW', slotId: 'MF3' } })
+        .platoonLeaderSeat,
+    ).toEqual({ vehicleId: 'MTW', slotId: 'MF1' });
+    expect(
+      keepValidPlatoonSeat({ ...config, platoonLeaderSeat: { vehicleId: 'MTW', slotId: 'FA' } })
+        .platoonLeaderSeat,
+    ).toEqual({ vehicleId: 'MTW', slotId: 'FA' });
+  });
+
+  it('schlägt ohne Melder den Truppmann im MTW vor', () => {
+    let config = setVehicleActive(defaultExerciseConfig(), 'LF10', false);
+    config = setVehicleActive(setVehicleActive(config, 'HLF20', false), 'GWT', true);
+    config = setVehicleActive(config, 'MTW', true);
+    expect(setPlatoonLeaderEnabled(config, true).platoonLeaderSeat).toEqual({
+      vehicleId: 'MTW',
+      slotId: 'MF1',
+    });
   });
 
   it('schlägt beim Einschalten den Melder des ersten Fahrzeugs vor', () => {
@@ -168,11 +206,45 @@ describe('Zugführer-Platz', () => {
 
   it('wählt einen neuen Platz, wenn der bisherige wegfällt', () => {
     let config = setPlatoonLeaderEnabled(defaultExerciseConfig(), true); // HLF 20 · Melder
-    config = setVehicleCrew(config, 'HLF20', 'staffel'); // Staffel hat keinen Melder
+    config = setPlatoonLeaderSeat(config, { vehicleId: 'HLF20', slotId: 'STM' });
+    config = setVehicleCrew(config, 'HLF20', 'staffel'); // Staffel hat keinen Schlauchtrupp
+    expect(config.platoonLeaderSeat).toEqual({ vehicleId: 'HLF20', slotId: 'ME' });
+    config = setVehicleActive(config, 'HLF20', false);
     expect(config.platoonLeaderSeat).toEqual({ vehicleId: 'LF10', slotId: 'ME' });
     config = setVehicleActive(config, 'LF10', false);
-    expect(config.platoonLeaderSeat).toEqual({ vehicleId: 'HLF20', slotId: 'GF' });
-    config = setVehicleActive(config, 'HLF20', false);
     expect(config.platoonLeaderSeat).toBeNull();
+  });
+
+  it('bietet den Melder-Platz auch bei einer Staffel an', () => {
+    let config = setVehicleCrew(defaultExerciseConfig(), 'HLF20', 'staffel');
+    const melder = seatOptions(config).find((option) => option.label === 'HLF 20 · Melder');
+    expect(melder).toMatchObject({ vehicleId: 'HLF20', slotId: 'ME', preferred: true });
+    expect(exerciseCrew(config, 'HLF20').slots.map((slot) => slot.id)).not.toContain('ME');
+    expect(requiredPersonnel(config)).toBe(6 + 9);
+
+    // Als ZF-Platz gehört der Melder zur Staffel dazu (an seiner üblichen Stelle).
+    config = setPlatoonLeaderEnabled(config, true);
+    expect(config.platoonLeaderSeat).toEqual({ vehicleId: 'HLF20', slotId: 'ME' });
+    expect(exerciseCrew(config, 'HLF20').slots.map((slot) => slot.id)).toEqual([
+      'GF',
+      'MA',
+      'ME',
+      'ATF',
+      'ATM',
+      'WTF',
+      'WTM',
+    ]);
+    expect(requiredPersonnel(config)).toBe(7 + 9);
+  });
+
+  it('behält den ZF-Platz Melder beim Wechsel auf die Staffel, samt Vorab-Zuteilung', () => {
+    let config = setPlatoonLeaderEnabled(defaultExerciseConfig(), true); // HLF 20 · Melder
+    config = addPreAssignment(config, { memberId: 'zf', vehicleId: 'HLF20', slotId: 'ME' });
+    config = setVehicleCrew(config, 'HLF20', 'staffel');
+    expect(config.platoonLeaderSeat).toEqual({ vehicleId: 'HLF20', slotId: 'ME' });
+    expect(config.preAssignments).toHaveLength(1);
+    // Ohne ZF-Losung gibt es in der Staffel keinen Melder mehr.
+    config = setPlatoonLeaderEnabled(config, false);
+    expect(config.preAssignments).toEqual([]);
   });
 });

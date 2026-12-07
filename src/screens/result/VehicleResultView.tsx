@@ -3,7 +3,7 @@ import { useApp } from '../../app/appContext';
 import { Button } from '../../components/Button';
 import { Badge, Banner } from '../../components/Controls';
 import { Dialog } from '../../components/Dialog';
-import { isPlatoonLeaderSeat, type VehicleResult } from '../../domain/allocation';
+import { assignmentCrew, isPlatoonLeaderSeat, type VehicleResult } from '../../domain/allocation';
 import { seatGaps, seatLabel, vehicleNotices } from '../../domain/notices';
 import { indexParticipants } from '../../domain/participants';
 import { formatQualificationList } from '../../domain/qualifications';
@@ -15,7 +15,7 @@ import {
   type PlacementConflict,
   type PositionRef,
 } from '../../domain/swap';
-import { getCrew, getSlot, getVehicle, minimumCrew } from '../../domain/vehicles';
+import { getSlot, getVehicle, minimumCrew } from '../../domain/vehicles';
 import { classNames } from '../../lib/classNames';
 import { selectParticipants } from '../../state/draw';
 import styles from '../ResultScreen.module.css';
@@ -90,7 +90,7 @@ export function VehicleResultView({ result }: { readonly result: VehicleResult }
       <div className={styles.cards}>
         {result.vehicles.map((assignment, index) => {
           const vehicle = getVehicle(assignment.vehicleId);
-          const crew = getCrew(vehicle, assignment.crewId);
+          const crew = assignmentCrew(result, assignment);
           const free = assignment.seats.filter((seat) => seat.memberId === null).length;
           const required = new Set(minimumCrew(vehicle).slots.map((slot) => slot.id));
           return (
@@ -121,7 +121,7 @@ export function VehicleResultView({ result }: { readonly result: VehicleResult }
                         name={name}
                         qualifications={seat.memberId ? qualificationsOf(seat.memberId) : ''}
                         selected={isSelected(ref)}
-                        tone={seat.memberId === null ? null : platoonLeader ? 'leader' : slot.tone}
+                        tone={seat.memberId === null ? null : platoonLeader ? 'platoon' : slot.tone}
                         optional={
                           seat.memberId === null &&
                           !vehicle.fillWithRemaining &&
@@ -220,7 +220,7 @@ export function VehicleResultView({ result }: { readonly result: VehicleResult }
               const vehicle = getVehicle(conflict.vehicleId);
               const assignment = result.vehicles.find((v) => v.vehicleId === conflict.vehicleId);
               const slot = assignment
-                ? getSlot(getCrew(vehicle, assignment.crewId), conflict.slotId)
+                ? getSlot(assignmentCrew(result, assignment), conflict.slotId)
                 : null;
               return (
                 <li key={conflict.memberId}>

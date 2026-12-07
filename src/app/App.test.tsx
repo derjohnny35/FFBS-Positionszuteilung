@@ -280,11 +280,36 @@ describe('App', () => {
     expect(toggle).toHaveAttribute('aria-checked', 'false');
     await user.click(toggle);
     expect(screen.getByLabelText('Platz des Zugführers')).toHaveDisplayValue('HLF 20 · Melder');
+    // Trennstrich zwischen den typischen ZF-Plätzen und den übrigen.
+    const options = within(screen.getByLabelText('Platz des Zugführers')).getAllByRole('option', {
+      hidden: true,
+    }) as HTMLOptionElement[];
+    expect(options[0]?.textContent).toBe('HLF 20 · Melder');
+    expect(options[1]?.disabled).toBe(true);
+    expect(options[1]?.textContent).toMatch(/^─+$/);
+    expect(options[2]?.textContent).toBe('HLF 20 · Gruppenführer');
     await user.click(screen.getByRole('button', { name: 'Einteilung auslosen' }));
 
     const leader = screen.getByRole('button', { name: 'HLF 20, Zugführer: Zora' });
     expect(leader).toHaveTextContent('ZF');
-    expect(leader).toHaveAttribute('data-tone', 'leader');
+    expect(leader).toHaveAttribute('data-tone', 'platoon');
+  });
+
+  it('warnt bei einer Vorab-Zuteilung ohne ZF auf den Zugführer-Platz', async () => {
+    const { user } = renderApp(staffel);
+    for (const member of staffel)
+      await user.click(screen.getByRole('button', { name: member.name }));
+    await user.click(screen.getByRole('button', { name: /Weiter: Übung einrichten/ }));
+    await user.click(screen.getByRole('switch', { name: 'LF 10 besetzen' }));
+    await user.click(screen.getByRole('switch', { name: 'Zugführer auslosen' }));
+
+    await user.click(screen.getByRole('button', { name: 'Person fest zuteilen' }));
+    const dialog = screen.getByRole('dialog', { name: 'Person fest zuteilen' });
+    await user.selectOptions(within(dialog).getByLabelText('Person'), 'Finn');
+    await user.selectOptions(within(dialog).getByLabelText('Position'), 'ZF – Zugführer');
+    expect(within(dialog).getByText(/Das ist der Platz des Zugführers/)).toHaveTextContent(
+      'Finn hat heute kein ZF',
+    );
   });
 
   it('teilt im Gruppen-Modus gleich große Gruppen ein', async () => {

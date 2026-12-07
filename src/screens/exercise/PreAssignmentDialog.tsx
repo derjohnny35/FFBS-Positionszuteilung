@@ -3,11 +3,17 @@ import { useApp } from '../../app/appContext';
 import { Button } from '../../components/Button';
 import { Banner } from '../../components/Controls';
 import { Dialog, SelectField } from '../../components/Dialog';
-import { activeSelections, addPreAssignment, type ExerciseConfig } from '../../domain/exercise';
+import {
+  activeSelections,
+  addPreAssignment,
+  exerciseCrew,
+  isPlatoonSeat,
+  type ExerciseConfig,
+} from '../../domain/exercise';
 import { compareMembersByName } from '../../domain/members';
 import { missingQualifications } from '../../domain/positions';
 import { formatQualificationList } from '../../domain/qualifications';
-import { getCrew, getVehicle } from '../../domain/vehicles';
+import { getVehicle } from '../../domain/vehicles';
 import { selectParticipants } from '../../state/draw';
 
 export interface PreAssignmentDialogProps {
@@ -25,15 +31,15 @@ export function PreAssignmentDialog({ config, onSave, onClose }: PreAssignmentDi
   const [memberId, setMemberId] = useState(participants[0]?.memberId ?? '');
   const [vehicleId, setVehicleId] = useState(vehicles[0]?.vehicleId ?? '');
   const selection = vehicles.find((candidate) => candidate.vehicleId === vehicleId);
-  const crew = selection ? getCrew(getVehicle(selection.vehicleId), selection.crewId) : null;
+  const crew = selection ? exerciseCrew(config, selection.vehicleId) : null;
   const [slotId, setSlotId] = useState(crew?.slots[0]?.id ?? '');
 
   const slot = crew?.slots.find((candidate) => candidate.id === slotId) ?? null;
   const participant = participants.find((candidate) => candidate.memberId === memberId);
-  const missing =
-    slot && participant
-      ? missingQualifications(participant.qualifications, config.matrix[slot.type])
-      : [];
+  // Der als Zugführer-Platz gewählte Platz verlangt ZF.
+  const platoonSeat = slot !== null && isPlatoonSeat(config, vehicleId, slot.id);
+  const required = slot ? (platoonSeat ? (['ZF'] as const) : config.matrix[slot.type]) : [];
+  const missing = participant ? missingQualifications(participant.qualifications, required) : [];
   const occupiedBy = config.preAssignments.find(
     (pre) => pre.vehicleId === vehicleId && pre.slotId === slotId && pre.memberId !== memberId,
   );
@@ -41,7 +47,7 @@ export function PreAssignmentDialog({ config, onSave, onClose }: PreAssignmentDi
   const changeVehicle = (id: string) => {
     setVehicleId(id);
     const next = vehicles.find((candidate) => candidate.vehicleId === id);
-    setSlotId(next ? (getCrew(getVehicle(id), next.crewId).slots[0]?.id ?? '') : '');
+    setSlotId(next ? (exerciseCrew(config, id).slots[0]?.id ?? '') : '');
   };
 
   const valid = participant !== undefined && slot !== null;
@@ -80,12 +86,13 @@ export function PreAssignmentDialog({ config, onSave, onClose }: PreAssignmentDi
       <SelectField label="Position" value={slotId} onChange={setSlotId}>
         {crew?.slots.map((s) => (
           <option key={s.id} value={s.id}>
-            {s.short} – {s.label}
+            {isPlatoonSeat(config, vehicleId, s.id) ? 'ZF – Zugführer' : `${s.short} – ${s.label}`}
           </option>
         ))}
       </SelectField>
       {missing.length > 0 && participant && (
         <Banner tone="warning">
+          {platoonSeat && 'Das ist der Platz des Zugführers. '}
           {participant.name} hat heute kein {formatQualificationList(missing)}. Die Zuteilung ist
           trotzdem möglich und wird in der Einteilung markiert.
         </Banner>

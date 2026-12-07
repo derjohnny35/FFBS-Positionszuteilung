@@ -4,6 +4,9 @@ import type { SlotTone } from '../../domain/vehicles';
 import { classNames } from '../../lib/classNames';
 import styles from '../ResultScreen.module.css';
 
+/** Farbton eines Platzes: die der Positionen plus Grün für den Zugführer. */
+export type SeatTone = SlotTone | 'platoon';
+
 export interface SeatButtonProps {
   readonly short?: string;
   /** Name der Person oder `null` bei einem leeren Platz. */
@@ -13,7 +16,7 @@ export interface SeatButtonProps {
   /** Leerer Zusatzplatz außerhalb der Mindestbesetzung: wird ausgegraut. */
   readonly optional?: boolean;
   /** Dezente farbliche Hervorhebung der Position (nur bei besetzten Plätzen). */
-  readonly tone?: SlotTone | null;
+  readonly tone?: SeatTone | null;
   readonly badges: ReactNode;
   readonly accessibleLabel: string;
   readonly onClick: () => void;

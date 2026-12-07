@@ -183,6 +183,29 @@ export function minimumCrew(vehicle: VehicleDefinition): Crew {
   return crew;
 }
 
+/**
+ * Besetzung, ergänzt um einen Platz einer anderen Besetzung des Fahrzeugs – z. B. den
+ * Melder-Platz einer Gruppe als Platz des Zugführers in einer Staffel. Der Platz wird hinter
+ * dem Platz eingereiht, der ihm in seiner Besetzung vorausgeht. Ist er schon enthalten oder
+ * gibt es ihn auf dem Fahrzeug nicht, bleibt die Besetzung unverändert.
+ */
+export function withExtraSlot(vehicle: VehicleDefinition, crew: Crew, slotId: string | null): Crew {
+  if (slotId === null || crew.slots.some((slot) => slot.id === slotId)) return crew;
+  const source = vehicle.crews.find((candidate) =>
+    candidate.slots.some((slot) => slot.id === slotId),
+  );
+  if (!source) return crew;
+  const index = source.slots.findIndex((slot) => slot.id === slotId);
+  const extra = source.slots[index] as Slot;
+  const previous = source.slots
+    .slice(0, index)
+    .reverse()
+    .map((slot) => crew.slots.findIndex((own) => own.id === slot.id))
+    .find((position) => position !== -1);
+  const at = previous === undefined ? 0 : previous + 1;
+  return { ...crew, slots: [...crew.slots.slice(0, at), extra, ...crew.slots.slice(at)] };
+}
+
 /** Besetzungen ab der gewählten abwärts bis zur Mindestbesetzung. */
 export function crewsFrom(vehicle: VehicleDefinition, crewId: string): Crew[] {
   const index = vehicle.crews.findIndex((crew) => crew.id === crewId);

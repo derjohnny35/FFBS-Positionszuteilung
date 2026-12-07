@@ -160,14 +160,14 @@ describe('vehicleNotices', () => {
     expect(
       messages({ ...base, platoonLeader: { vehicleId: 'LF10', slotId: 'ME', status: 'absent' } }),
     ).toContain('Kein Zugführer anwesend – der ZF-Platz (LF 10 · Melder) wurde normal besetzt.');
-    expect(
-      messages({
-        ...base,
-        platoonLeader: { vehicleId: 'LF10', slotId: 'ME', status: 'preassigned' },
-      }),
-    ).toContain(
-      'Der ZF-Platz (LF 10 · Melder) ist vorab vergeben – es wurde kein Zugführer gelost.',
-    );
+    // Vorab vergeben: Der Platz bleibt der ZF-Platz, kein Hinweis auf eine ausgefallene Losung.
+    const preassigned: VehicleResult = {
+      ...base,
+      platoonLeader: { vehicleId: 'LF10', slotId: 'ME', status: 'preassigned' },
+    };
+    expect(messages(preassigned).some((message) => message.includes('ZF-Platz'))).toBe(false);
+    const melder = { id: 'ME', type: 'ME' as const, label: 'Melder', short: 'Me', tone: null };
+    expect(seatLabel(preassigned, 'LF10', melder).short).toBe('ZF');
   });
 
   it('verlangt auf dem ZF-Platz die Qualifikation ZF', () => {

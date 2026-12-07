@@ -154,6 +154,10 @@
   background: #fcf7e3;
 }
 
+.tone_platoon {
+  background: #e9f5ec;
+}
+
 /* Leerer Zusatzplatz außerhalb der Mindestbesetzung (z. B. Melder einer unvollständigen Gruppe). */
 .seatOptional {
   background: #eef0f3;

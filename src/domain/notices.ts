@@ -1,4 +1,5 @@
 import {
+  assignmentCrew,
   isPlatoonLeaderSeat,
   occupiedCrew,
   seatRequirements,
@@ -8,7 +9,7 @@ import {
 import type { Participant } from './participants';
 import { missingQualifications, type RequirementMatrix } from './positions';
 import { formatQualificationList, type Qualification } from './qualifications';
-import { getCrew, getSlot, getVehicle, type Slot } from './vehicles';
+import { getSlot, getVehicle, type Slot } from './vehicles';
 
 export type NoticeLevel = 'warning' | 'info';
 
@@ -34,7 +35,7 @@ export function seatLabel(
 function slotOf(result: VehicleResult, vehicleId: string, slotId: string): Slot {
   const assignment = result.vehicles.find((candidate) => candidate.vehicleId === vehicleId);
   if (!assignment) throw new Error(`Fahrzeug nicht in der Einteilung: ${vehicleId}`);
-  return getSlot(getCrew(getVehicle(vehicleId), assignment.crewId), slotId);
+  return getSlot(assignmentCrew(result, assignment), slotId);
 }
 
 /** Fehlende Qualifikationen der Person auf diesem Platz (leer = regelkonform oder unbesetzt). */
@@ -54,19 +55,16 @@ export function seatGaps(
   );
 }
 
-/** Hinweise zur Zugführer-Losung (wenn kein ZF auf den Platz gelost werden konnte). */
+/** Hinweis, wenn für den ZF-Platz kein Zugführer anwesend war. */
 function platoonLeaderNotices(result: VehicleResult): Notice[] {
   const seat = result.platoonLeader;
-  if (seat === null || seat.status === 'assigned') return [];
+  if (seat?.status !== 'absent') return [];
   if (!result.vehicles.some((vehicle) => vehicle.vehicleId === seat.vehicleId)) return [];
   const where = `${getVehicle(seat.vehicleId).name} · ${slotOf(result, seat.vehicleId, seat.slotId).label}`;
   return [
     {
       level: 'warning',
-      message:
-        seat.status === 'absent'
-          ? `Kein Zugführer anwesend – der ZF-Platz (${where}) wurde normal besetzt.`
-          : `Der ZF-Platz (${where}) ist vorab vergeben – es wurde kein Zugführer gelost.`,
+      message: `Kein Zugführer anwesend – der ZF-Platz (${where}) wurde normal besetzt.`,
     },
   ];
 }
@@ -86,7 +84,7 @@ export function vehicleNotices(
 
   for (const assignment of result.vehicles) {
     const vehicle = getVehicle(assignment.vehicleId);
-    const crew = getCrew(vehicle, assignment.crewId);
+    const crew = assignmentCrew(result, assignment);
 
     const occupied = assignment.seats.filter((seat) => seat.memberId !== null);
     if (vehicle.fillWithRemaining) {

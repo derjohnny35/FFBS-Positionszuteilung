@@ -1,8 +1,8 @@
-import { seatRequirements, type VehicleResult } from './allocation';
+import { assignmentCrew, seatRequirements, type VehicleResult } from './allocation';
 import type { Participant } from './participants';
 import { missingQualifications, type RequirementMatrix } from './positions';
 import type { Qualification } from './qualifications';
-import { getCrew, getSlot, getVehicle } from './vehicles';
+import { getSlot } from './vehicles';
 
 /** Verweis auf einen Platz in der Einteilung oder eine Person ohne Position. */
 export type PositionRef =
@@ -120,7 +120,7 @@ export function swapConflicts(
     if (memberId === null || target.kind !== 'seat') return [];
     const vehicle = result.vehicles.find((candidate) => candidate.vehicleId === target.vehicleId);
     if (!vehicle) return [];
-    const slot = getSlot(getCrew(getVehicle(vehicle.vehicleId), vehicle.crewId), target.slotId);
+    const slot = getSlot(assignmentCrew(result, vehicle), target.slotId);
     const participant = participants.get(memberId);
     const missing = missingQualifications(
       participant?.qualifications ?? new Set(),

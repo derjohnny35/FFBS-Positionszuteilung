@@ -1,6 +1,8 @@
 import {
   activeSelections,
+  exerciseCrew,
   sameSeat,
+  seatOptions,
   type ExerciseConfig,
   type PreAssignment,
   type SeatRef,
@@ -20,6 +22,7 @@ import {
   crewsFrom,
   getCrew,
   getVehicle,
+  withExtraSlot,
   type Crew,
   type Slot,
   type VehicleDefinition,
@@ -62,9 +65,9 @@ export function occupiedCrew(assignment: VehicleAssignment): Crew | null {
 }
 
 /**
- * Ergebnis der Zugführer-Losung: `assigned` = ein ZF sitzt auf dem Platz (der dann „ZF“
- * heißt); `absent` = kein ZF anwesend; `preassigned` = der Platz war vorab vergeben.
- * In beiden letzten Fällen wird der Platz normal besetzt.
+ * Ergebnis der Zugführer-Losung: `assigned` = ein ZF wurde auf den Platz gelost;
+ * `preassigned` = der Übungsleiter hat den Platz vorab vergeben (er bleibt der ZF-Platz);
+ * `absent` = kein ZF anwesend, der Platz wird normal besetzt.
  */
 export interface PlatoonLeaderResult extends SeatRef {
   readonly status: 'assigned' | 'absent' | 'preassigned';
@@ -87,7 +90,26 @@ export function isPlatoonLeaderSeat(
   slotId: string,
 ): boolean {
   const seat = result.platoonLeader;
-  return seat?.status === 'assigned' && seat.vehicleId === vehicleId && seat.slotId === slotId;
+  return (
+    seat !== null &&
+    seat.status !== 'absent' &&
+    seat.vehicleId === vehicleId &&
+    seat.slotId === slotId
+  );
+}
+
+/**
+ * Plätze eines Fahrzeugs in der Einteilung: die gewählte Besetzung, ggf. ergänzt um den Platz
+ * des Zugführers (z. B. Melder in einer Staffel).
+ */
+export function assignmentCrew(result: VehicleResult, assignment: VehicleAssignment): Crew {
+  const vehicle = getVehicle(assignment.vehicleId);
+  const seat = result.platoonLeader;
+  return withExtraSlot(
+    vehicle,
+    getCrew(vehicle, assignment.crewId),
+    seat?.vehicleId === assignment.vehicleId ? seat.slotId : null,
+  );
 }
 
 /** Benötigte Qualifikationen eines Platzes; der Platz des Zugführers verlangt ZF. */
@@ -139,12 +161,8 @@ function validateInput({ participants, config }: VehicleAllocationInput): void {
   }
 
   const seat = config.platoonLeaderSeat;
-  if (seat !== null) {
-    const selection = config.vehicles.find((candidate) => candidate.vehicleId === seat.vehicleId);
-    const crew = selection?.active ? getCrew(getVehicle(seat.vehicleId), selection.crewId) : null;
-    if (!crew?.slots.some((slot) => slot.id === seat.slotId)) {
-      throw new Error(`Ungültiger Platz für den Zugführer: ${seat.vehicleId}/${seat.slotId}`);
-    }
+  if (seat !== null && !seatOptions(config).some((option) => sameSeat(option, seat))) {
+    throw new Error(`Ungültiger Platz für den Zugführer: ${seat.vehicleId}/${seat.slotId}`);
   }
 
   const seenMembers = new Set<string>();
@@ -157,7 +175,7 @@ function validateInput({ participants, config }: VehicleAllocationInput): void {
     if (!selection?.active) {
       throw new Error(`Vorab-Zuteilung auf nicht ausgewähltes Fahrzeug: ${pre.vehicleId}`);
     }
-    const crew = getCrew(getVehicle(selection.vehicleId), selection.crewId);
+    const crew = exerciseCrew(config, selection.vehicleId);
     if (!crew.slots.some((slot) => slot.id === pre.slotId)) {
       throw new Error(`Vorab-Zuteilung auf unbekannte Position: ${pre.slotId}`);
     }
@@ -209,6 +227,13 @@ export function allocateVehicles(input: VehicleAllocationInput): VehicleResult {
       : [{ ...(platoon.result as SeatRef), memberId: platoon.memberId, origin: 'drawn' as const }]),
   ];
   const fixedSeats = new Map(fixed.map((pre) => [seatKey(pre.vehicleId, pre.slotId), pre]));
+  /** Fest besetzter Platz des Zugführers je Fahrzeug – er bleibt auch in kleineren Besetzungen. */
+  const platoonSlotOf = (vehicleId: string): string | null => {
+    const seat = platoon.result;
+    return seat && seat.vehicleId === vehicleId && fixedSeats.has(seatKey(vehicleId, seat.slotId))
+      ? seat.slotId
+      : null;
+  };
   const fixedMembers = new Set(fixed.map((pre) => pre.memberId));
   const pool = participants.filter((participant) => !fixedMembers.has(participant.memberId));
 
@@ -256,9 +281,11 @@ export function allocateVehicles(input: VehicleAllocationInput): VehicleResult {
     const fixedSlotIds = fixed
       .filter((pre) => pre.vehicleId === vehicle.id)
       .map((pre) => pre.slotId);
-    const crews = crewsFrom(vehicle, selection.crewId).filter((crew) =>
-      fixedSlotIds.every((slotId) => crew.slots.some((slot) => slot.id === slotId)),
-    );
+    const crews = crewsFrom(vehicle, selection.crewId)
+      .map((crew) => withExtraSlot(vehicle, crew, platoonSlotOf(vehicle.id)))
+      .filter((crew) =>
+        fixedSlotIds.every((slotId) => crew.slots.some((slot) => slot.id === slotId)),
+      );
 
     let chosen: PlannedVehicle | null = null;
     for (const crew of crews) {
@@ -301,7 +328,7 @@ export function allocateVehicles(input: VehicleAllocationInput): VehicleResult {
   // Schritt 3 (Rest): Übrige Personen auf freie Plätze der gewählten Besetzung, nach
   // Priorität und Wichtigkeit – auch wenn die nächstgrößere Besetzung nicht vollständig wird.
   for (const plan of planned) {
-    const selectedCrew = getCrew(plan.vehicle, plan.selection.crewId);
+    const selectedCrew = exerciseCrew(config, plan.vehicle.id);
     const extraSlots = openSlots(plan.vehicle.id, selectedCrew).filter(
       (slot) => !plan.crew.slots.some((plannedSlot) => plannedSlot.id === slot.id),
     );
@@ -347,7 +374,7 @@ export function allocateVehicles(input: VehicleAllocationInput): VehicleResult {
 
   const assignments = new Map<string, VehicleAssignment>();
   for (const plan of planned) {
-    const selectedCrew = getCrew(plan.vehicle, plan.selection.crewId);
+    const selectedCrew = exerciseCrew(config, plan.vehicle.id);
     assignments.set(plan.vehicle.id, {
       vehicleId: plan.vehicle.id,
       crewId: selectedCrew.id,
