@@ -21,7 +21,6 @@ import {
   isPlatoonSeat,
   seatOptions,
   setGroupCount,
-  setGroupLeaders,
   setPlatoonLeaderEnabled,
   setPlatoonLeaderSeat,
   type SeatRef,
@@ -87,9 +86,17 @@ function VehicleRow({
           <Icon name="chevronDown" />
         </button>
       </div>
-      <span className={classNames(styles.prio, priority === null && styles.prioOff)}>
+      {/* Das Kästchen mit der Priorität schaltet das Fahrzeug ebenfalls an und ab. */}
+      <button
+        type="button"
+        className={classNames(styles.prio, priority === null && styles.prioOff)}
+        aria-label={`${vehicle.name} auswählen`}
+        aria-pressed={selection.active}
+        disabled={blocked}
+        onClick={() => onChange(setVehicleActive(config, vehicle.id, !selection.active))}
+      >
         {priority ?? ''}
-      </span>
+      </button>
       <span className={styles.vehicleName}>
         <strong>{vehicle.name}</strong>
         <span className={styles.callSign}>{vehicle.callSign}</span>
@@ -427,14 +434,9 @@ export function ExerciseScreen() {
                   ? `–${Math.ceil(present / config.groupCount)}`
                   : ''}{' '}
                 Personen). GF, MA, TF und AGT werden möglichst gleichmäßig verteilt, sonst
-                entscheidet das Los.
+                entscheidet das Los. Je Gruppe wird eine Führungskraft (GF/ZF) als verantwortlich
+                ausgelost.
               </p>
-              <SwitchRow
-                label="Verantwortliche je Gruppe auslosen"
-                hint="eine Führungskraft (GF/ZF) pro Gruppe"
-                checked={config.groupLeaders}
-                onChange={(on) => setConfig(setGroupLeaders(config, on))}
-              />
             </Card>
           )}
         </section>

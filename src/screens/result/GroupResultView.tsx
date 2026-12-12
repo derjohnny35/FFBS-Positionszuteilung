@@ -8,10 +8,10 @@ import {
   groupNotices,
   groupSummary,
   setGroupLeader,
+  sortGroupMembers,
   swapGroupMembers,
   type GroupResult,
 } from '../../domain/groups';
-import { compareMembersByName } from '../../domain/members';
 import { indexParticipants } from '../../domain/participants';
 import { createSecureRandom } from '../../domain/random';
 import { drawAllocation, selectParticipants } from '../../state/draw';
@@ -82,12 +82,7 @@ export function GroupResultView({ result }: { readonly result: GroupResult }) {
       <div className={styles.cards}>
         {result.groups.map((group, index) => {
           const summary = groupSummary(group, participants);
-          // Verantwortliche(r) zuerst, sonst alphabetisch.
-          const members = [...group.members].sort(
-            (a, b) =>
-              Number(b.memberId === group.leaderId) - Number(a.memberId === group.leaderId) ||
-              compareMembersByName({ name: nameOf(a.memberId) }, { name: nameOf(b.memberId) }),
-          );
+          const members = sortGroupMembers(group, participants);
           return (
             <section key={index} className={styles.card} aria-label={`Gruppe ${index + 1}`}>
               <div className={styles.cardHeader}>
@@ -113,11 +108,6 @@ export function GroupResultView({ result }: { readonly result: GroupResult }) {
                         state.session.qualificationsToday[member.memberId],
                       )}
                       selected={selected === member.memberId}
-                      tone={
-                        participants.get(member.memberId)?.qualifications.has('GF')
-                          ? 'leader'
-                          : null
-                      }
                       accessibleLabel={`Gruppe ${index + 1}: ${nameOf(member.memberId)}`}
                       onClick={() => tap(member.memberId)}
                       badges={
@@ -129,7 +119,7 @@ export function GroupResultView({ result }: { readonly result: GroupResult }) {
                         </>
                       }
                     />
-                    {result.withLeaders && member.memberId !== group.leaderId && (
+                    {member.memberId !== group.leaderId && (
                       <button
                         type="button"
                         className={styles.leaderButton}

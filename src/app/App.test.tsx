@@ -238,24 +238,41 @@ describe('App', () => {
     expect(screen.getByRole('switch', { name: 'LF 10 besetzen' })).toBeDisabled();
     expect(screen.getByRole('switch', { name: 'GW-T besetzen' })).toBeDisabled();
     expect(screen.getByRole('switch', { name: 'MTW besetzen' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'GW-T auswählen' })).toBeDisabled();
+
+    // Auch das Kästchen links schaltet ein Fahrzeug an und ab.
+    const mtwBox = screen.getByRole('button', { name: 'MTW auswählen' });
+    expect(mtwBox).toHaveAttribute('aria-pressed', 'false');
+    await user.click(mtwBox);
+    expect(mtwBox).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('switch', { name: 'MTW besetzen' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    await user.click(mtwBox);
+    expect(screen.getByRole('switch', { name: 'MTW besetzen' })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    );
   });
 
-  it('lost Verantwortliche je Gruppe und lässt sie händisch ändern', async () => {
+  it('lost immer Verantwortliche je Gruppe, zeigt sie oben und lässt sie ändern', async () => {
     const team = [...staffel, createMember('Gero', ['GF'], 'g')];
     const { user } = renderApp(team);
     for (const member of team) await user.click(screen.getByRole('button', { name: member.name }));
     await user.click(screen.getByRole('button', { name: /Weiter: Übung einrichten/ }));
     await user.click(screen.getByRole('button', { name: 'Gruppen (Stationen)' }));
     await user.click(screen.getByRole('button', { name: '2 Gruppen' }));
-    const toggle = screen.getByRole('switch', { name: 'Verantwortliche je Gruppe auslosen' });
-    expect(toggle).toHaveAttribute('aria-checked', 'false');
-    await user.click(toggle);
+    // Die Verantwortlichen werden immer ausgelost, es gibt keinen Schalter dafür.
+    expect(screen.queryByRole('switch', { name: /Verantwortliche/ })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Einteilung auslosen' }));
 
-    // Anna und Gero (beide GF) sind je in einer Gruppe verantwortlich.
+    // Anna und Gero (beide GF) sind je in einer Gruppe verantwortlich und stehen oben.
     const groups = screen.getAllByRole('region', { name: /^Gruppe \d$/ });
     for (const group of groups) {
       expect(within(group).getAllByText('verantwortlich')).toHaveLength(1);
+      const [top] = within(group).getAllByRole('button', { name: /^Gruppe \d: / });
+      expect(top).toHaveTextContent('verantwortlich');
     }
     const [first] = groups;
     if (!first) throw new Error('Gruppe fehlt');
@@ -323,16 +340,15 @@ describe('App', () => {
 
     const groups = screen.getAllByRole('region', { name: /^Gruppe \d$/ });
     expect(groups).toHaveLength(2);
-    for (const group of groups) expect(within(group).getAllByRole('button')).toHaveLength(3);
-    // Nur GF/ZF werden hervorgehoben (hier nur Anna).
-    const highlighted = groups.flatMap((group) =>
-      within(group)
-        .getAllByRole('button')
-        .filter((button) => button.getAttribute('data-tone') === 'leader'),
-    );
-    expect(highlighted.map((button) => button.getAttribute('aria-label'))).toEqual([
-      expect.stringContaining('Anna'),
-    ]);
+    for (const group of groups) {
+      expect(within(group).getAllByRole('button', { name: /^Gruppe \d: / })).toHaveLength(3);
+    }
+    // Führungskräfte werden in den Gruppen nicht umrandet.
+    for (const group of groups) {
+      for (const button of within(group).getAllByRole('button', { name: /^Gruppe \d: / })) {
+        expect(button).not.toHaveAttribute('data-tone', 'leader');
+      }
+    }
   });
 
   it('ändert Qualifikationen für heute über den Stift-Dialog', async () => {

@@ -138,7 +138,6 @@ export function repairExerciseConfig(value: unknown): ExerciseConfig {
     },
     preAssignments,
     groupCount,
-    groupLeaders: value.groupLeaders === true,
     platoonLeaderSeat:
       seat && typeof seat.vehicleId === 'string' && typeof seat.slotId === 'string'
         ? { vehicleId: seat.vehicleId, slotId: seat.slotId }
@@ -223,8 +222,6 @@ export function parseAllocationResult(value: unknown): AllocationResult {
   } else if (record.mode === 'groups') {
     const groupResult: GroupResult = {
       mode: 'groups',
-      // Ältere Ergebnisse kennen keine Verantwortlichen.
-      withLeaders: record.withLeaders === true,
       groups: expectArray(record.groups, 'Ergebnis.groups').map((entry) => {
         const group = expectRecord(entry, 'Gruppe');
         const members = expectArray(group.members, 'Gruppe.members').map((member) => {

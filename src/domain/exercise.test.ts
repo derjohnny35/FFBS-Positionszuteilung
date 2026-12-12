@@ -139,7 +139,6 @@ describe('Begrenzung auf die Zahl der Maschinisten', () => {
 describe('Zugführer-Platz', () => {
   it('ist standardmäßig aus', () => {
     expect(defaultExerciseConfig().platoonLeaderSeat).toBeNull();
-    expect(defaultExerciseConfig().groupLeaders).toBe(false);
   });
 
   it('bietet alle Plätze der ausgewählten Fahrzeuge an, im MTW nur Maschinist und Truppmann', () => {

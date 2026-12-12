@@ -6,6 +6,7 @@ import {
   groupSummary,
   isLeader,
   setGroupLeader,
+  sortGroupMembers,
   swapGroupMembers,
   type GroupResult,
 } from './groups';
@@ -143,25 +144,18 @@ describe('swapGroupMembers', () => {
 describe('Verantwortliche je Gruppe', () => {
   const team = [...people('gf', 2, 'GF'), person('zf', 'ZF'), ...people('m', 6)];
   const byId = indexParticipants(team);
-  const allocateWithLeaders = (seed: number) =>
-    allocateGroups({
-      participants: team,
-      groupCount: 3,
-      random: createSeededRandom(seed),
-      pickLeaders: true,
-    });
 
-  it('werden standardmäßig nicht ausgelost', () => {
-    const result = allocate(team, 3);
-    expect(result.withLeaders).toBe(false);
-    expect(result.groups.every((group) => group.leaderId === null)).toBe(true);
-    expect(groupNotices(result, byId)).toEqual([]);
+  it('meldet eine Gruppe ohne Führungskraft', () => {
+    // Drei Führungskräfte auf vier Gruppen: eine Gruppe bleibt ohne.
+    const result = allocate(team, 4);
+    expect(result.groups.filter((group) => group.leaderId === null)).toHaveLength(1);
+    expect(groupNotices(result, byId)).toHaveLength(1);
+    expect(groupNotices(result, byId)[0]?.message).toMatch(/keine Führungskraft/);
   });
 
   it('jede Gruppe bekommt eine Führungskraft (GF/ZF) aus ihren Mitgliedern', () => {
     for (let seed = 0; seed < 20; seed++) {
-      const result = allocateWithLeaders(seed);
-      expect(result.withLeaders).toBe(true);
+      const result = allocate(team, 3, seed);
       for (const group of result.groups) {
         expect(group.members.map((m) => m.memberId)).toContain(group.leaderId);
         expect(isLeader(byId.get(group.leaderId as string))).toBe(true);
@@ -171,7 +165,7 @@ describe('Verantwortliche je Gruppe', () => {
   });
 
   it('lost neu aus, wenn die verantwortliche Person weggetauscht wird', () => {
-    const result = allocateWithLeaders(4);
+    const result = allocate(team, 3, 4);
     const [first, second] = result.groups;
     const leader = first?.leaderId as string;
     const other = second?.members.find((m) => !isLeader(byId.get(m.memberId)))?.memberId as string;
@@ -190,7 +184,6 @@ describe('Verantwortliche je Gruppe', () => {
   it('wählt bei mehreren Führungskräften in der Gruppe eine andere aus', () => {
     const result: GroupResult = {
       mode: 'groups',
-      withLeaders: true,
       groups: [
         {
           members: [
@@ -214,7 +207,7 @@ describe('Verantwortliche je Gruppe', () => {
   });
 
   it('lässt sich händisch setzen, auch ohne GF (mit Hinweis)', () => {
-    const result = allocateWithLeaders(2);
+    const result = allocate(team, 3, 2);
     const member = result.groups[1]?.members.find((m) => !isLeader(byId.get(m.memberId)));
     const changed = setGroupLeader(result, member?.memberId as string);
     expect(changed.groups[1]?.leaderId).toBe(member?.memberId);
@@ -225,5 +218,31 @@ describe('Verantwortliche je Gruppe', () => {
       },
     ]);
     expect(() => setGroupLeader(result, 'nobody')).toThrow();
+  });
+});
+
+describe('sortGroupMembers', () => {
+  it('zeigt die verantwortliche Person zuerst, dann alle alphabetisch', () => {
+    const participants = indexParticipants([
+      person('Bert', 'GF'),
+      person('Anna', 'GF'),
+      person('Zora', 'ZF'),
+      person('Carl'),
+      person('Alma', 'MA'),
+    ]);
+    const group = {
+      members: ['Carl', 'Alma', 'Bert', 'Zora', 'Anna'].map((memberId) => ({
+        memberId,
+        origin: 'drawn' as const,
+      })),
+      leaderId: 'Bert',
+    };
+    expect(sortGroupMembers(group, participants).map((member) => member.memberId)).toEqual([
+      'Bert',
+      'Alma',
+      'Anna',
+      'Carl',
+      'Zora',
+    ]);
   });
 });

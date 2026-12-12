@@ -3,6 +3,7 @@ import {
   effectiveQualifications,
   QUALIFICATIONS,
   sortQualifications,
+  withoutImpliedQualifications,
   type Qualification,
 } from './qualifications';
 
@@ -81,4 +82,23 @@ export function indexParticipants(
   participants: readonly Participant[],
 ): ReadonlyMap<string, Participant> {
   return new Map(participants.map((participant) => [participant.memberId, participant]));
+}
+
+/**
+ * Verfügbare Qualifikationen der Anwesenden. Führungskräfte zählen nur auf ihrer höchsten Stufe:
+ * Ein ZF zählt nicht zusätzlich als GF, ein GF nicht zusätzlich als TF.
+ */
+export function availableQualifications(
+  participants: readonly Participant[],
+): Record<Qualification, number> {
+  const counts = Object.fromEntries(QUALIFICATIONS.map((q) => [q, 0])) as Record<
+    Qualification,
+    number
+  >;
+  for (const participant of participants) {
+    for (const qualification of withoutImpliedQualifications(participant.qualifications)) {
+      counts[qualification] += 1;
+    }
+  }
+  return counts;
 }

@@ -6,7 +6,7 @@ import { Banner, Card, QualificationChip, type ChipState } from '../components/C
 import { Icon } from '../components/Icon';
 import { activeSelections } from '../domain/exercise';
 import { compareMembersByName, type Member } from '../domain/members';
-import { NO_CHANGE } from '../domain/participants';
+import { availableQualifications, NO_CHANGE } from '../domain/participants';
 import {
   QUALIFICATION_LABELS,
   QUALIFICATIONS,
@@ -100,9 +100,11 @@ export function AttendanceScreen({ onOpenMembers }: { readonly onOpenMembers: ()
   const participants = useMemo(() => selectParticipants(state), [state]);
   const presentCount = participants.length;
 
+  // Führungskräfte zählen nur auf ihrer höchsten Stufe (ZF nicht als GF, GF nicht als TF).
+  const available = availableQualifications(participants);
   const counts = QUALIFICATIONS.map((qualification) => ({
     qualification,
-    count: participants.filter((p) => p.qualifications.has(qualification)).length,
+    count: available[qualification],
   }));
   const vehiclesNeedingMa =
     state.session.config.mode === 'vehicles'

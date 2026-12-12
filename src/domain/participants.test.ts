@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createMember } from './members';
 import {
+  availableQualifications,
   buildParticipants,
   isNoChange,
   NO_CHANGE,
@@ -30,5 +31,18 @@ describe('Qualifikationen für heute', () => {
     });
     expect([...(participants[0]?.qualifications ?? [])].sort()).toEqual(['MA', 'TF']);
     expect([...(participants[1]?.qualifications ?? [])]).toEqual([]);
+  });
+});
+
+describe('availableQualifications', () => {
+  it('zählt Führungskräfte nur auf ihrer höchsten Stufe', () => {
+    const members = [
+      createMember('Zora', ['ZF', 'MA'], 'z'),
+      createMember('Gero', ['GF', 'TF', 'AGT'], 'g'),
+      createMember('Tina', ['TF', 'AGT'], 't'),
+      createMember('Max', ['MA'], 'm'),
+    ];
+    const participants = buildParticipants(members, ['z', 'g', 't', 'm'], {});
+    expect(availableQualifications(participants)).toEqual({ ZF: 1, GF: 1, MA: 2, TF: 1, AGT: 2 });
   });
 });

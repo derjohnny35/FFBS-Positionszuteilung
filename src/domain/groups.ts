@@ -1,4 +1,5 @@
 import { MAX_GROUPS, MIN_GROUPS } from './exercise';
+import { compareMembersByName } from './members';
 import type { Participant } from './participants';
 import type { Qualification } from './qualifications';
 import { shuffle, type Random } from './random';
@@ -13,23 +14,19 @@ export interface GroupMember {
 
 export interface Group {
   readonly members: readonly GroupMember[];
-  /** Verantwortliche Führungskraft der Gruppe (nur wenn ausgelost), sonst `null`. */
+  /** Verantwortliche Führungskraft der Gruppe, `null` wenn die Gruppe keine hat. */
   readonly leaderId: string | null;
 }
 
 export interface GroupResult {
   readonly mode: 'groups';
   readonly groups: readonly Group[];
-  /** Wurden Verantwortliche je Gruppe ausgelost? */
-  readonly withLeaders: boolean;
 }
 
 export interface GroupAllocationInput {
   readonly participants: readonly Participant[];
   readonly groupCount: number;
   readonly random: Random;
-  /** Je Gruppe eine Führungskraft (GF/ZF) als Verantwortliche auslosen. */
-  readonly pickLeaders?: boolean;
 }
 
 /** Führungskraft im Sinne der Gruppen-Verantwortung: GF (ein ZF schließt GF ein). */
@@ -55,12 +52,12 @@ function imbalance(counts: readonly (readonly number[])[]): number {
 /**
  * Teilt die Anwesenden in gleich große Gruppen (Größen unterscheiden sich höchstens um 1).
  * GF, MA, TF und AGT werden möglichst gleichmäßig verteilt, sonst entscheidet der Zufall.
+ * Je Gruppe wird unter ihren Führungskräften (GF/ZF) eine(r) als verantwortlich ausgelost.
  */
 export function allocateGroups({
   participants,
   groupCount,
   random,
-  pickLeaders = false,
 }: GroupAllocationInput): GroupResult {
   if (!Number.isInteger(groupCount) || groupCount < MIN_GROUPS || groupCount > MAX_GROUPS) {
     throw new Error(`Gruppenanzahl muss zwischen ${MIN_GROUPS} und ${MAX_GROUPS} liegen.`);
@@ -158,15 +155,28 @@ export function allocateGroups({
   const byId = new Map(participants.map((participant) => [participant.memberId, participant]));
   return {
     mode: 'groups',
-    withLeaders: pickLeaders,
     groups: groups.map((indices) => {
       const members = indices.map((person) => ({
         memberId: (participants[person] as Participant).memberId,
         origin: 'drawn' as const,
       }));
-      return { members, leaderId: pickLeaders ? drawLeader(members, byId, random) : null };
+      return { members, leaderId: drawLeader(members, byId, random) };
     }),
   };
+}
+
+/** Reihenfolge der Anzeige: Verantwortliche(r) zuerst, danach alle alphabetisch. */
+export function sortGroupMembers(
+  group: Group,
+  participants: ReadonlyMap<string, Participant>,
+): GroupMember[] {
+  const rank = (memberId: string) => (memberId === group.leaderId ? 0 : 1);
+  const nameOf = (memberId: string) => ({ name: participants.get(memberId)?.name ?? '' });
+  return [...group.members].sort(
+    (a, b) =>
+      rank(a.memberId) - rank(b.memberId) ||
+      compareMembersByName(nameOf(a.memberId), nameOf(b.memberId)),
+  );
 }
 
 /** Anzahl je ausgeglichener Qualifikation in einer Gruppe. */
@@ -212,10 +222,7 @@ export function swapGroupMembers(
         group.leaderId !== null && !members.some((member) => member.memberId === group.leaderId);
       return {
         members,
-        leaderId:
-          result.withLeaders && leaderLeft
-            ? drawLeader(members, participants, random)
-            : group.leaderId,
+        leaderId: leaderLeft ? drawLeader(members, participants, random) : group.leaderId,
       };
     }),
   };
@@ -235,12 +242,11 @@ export function setGroupLeader(result: GroupResult, memberId: string): GroupResu
   };
 }
 
-/** Hinweise zu den Verantwortlichen (nur wenn Verantwortliche ausgelost wurden). */
+/** Hinweise zu den Verantwortlichen: Gruppe ohne Führungskraft oder Verantwortliche(r) ohne GF. */
 export function groupNotices(
   result: GroupResult,
   participants: ReadonlyMap<string, Participant>,
 ): { readonly level: 'warning'; readonly message: string }[] {
-  if (!result.withLeaders) return [];
   return result.groups.flatMap((group, index) => {
     const name = `Gruppe ${index + 1}`;
     if (group.leaderId === null) {

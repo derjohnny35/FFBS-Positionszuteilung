@@ -172,11 +172,9 @@ describe('Speicherung', () => {
     };
     raw.session.step = 'result';
     const { session } = parseState(JSON.stringify(raw));
-    expect(session.config.groupLeaders).toBe(false);
     expect(session.config.platoonLeaderSeat).toBeNull();
     expect(session.result).toEqual({
       mode: 'groups',
-      withLeaders: false,
       groups: [{ members: [{ memberId: 'a', origin: 'drawn' }], leaderId: null }],
     });
   });
